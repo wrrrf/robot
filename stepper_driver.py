@@ -1,7 +1,35 @@
 from machine import Pin
 from time import sleep
+import utime
 
-class Stepper():
+class Stepper_2_Pin:
+    current_step = 0
+    def __init__(self, step_pin, dir_pin):
+        self.dir_pin = Pin(dir_pin, Pin.OUT)
+        self.step_pin = Pin(step_pin, Pin.OUT)
+        self.dir_pin.value(1)
+
+    @staticmethod
+    def set_pin(pin, val):
+        if val == 1:
+            pin.high()
+        else:
+            pin.low()
+
+    @staticmethod
+    def pulse_pin(pin, delay = 100):
+        pin.high()
+        utime.sleep_us(delay)
+        pin.low()
+
+    def next_step(self, direction = 1):
+        self.dir_pin.value(direction)
+        Stepper_2_Pin.pulse_pin(self.step_pin)
+    
+    def disable(self):
+        pass
+
+class Stepper_4_Pin():
 
     step_sequence = [
         [1, 0, 1, 0],

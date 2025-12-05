@@ -1,17 +1,17 @@
-from stepper_driver import Stepper
+from stepper_driver import Stepper_2_Pin
 import imu_mag
 import time
 import utime
 import math
 import _thread
-import machine
+from machine import Pin
 
 class Robot:
 
-    def __init__(self, stepper1, stepper2, button_pin = 15):
+    def __init__(self, stepper1, stepper2, button_pin = 22):
         self.stepper1 = stepper1
         self.stepper2 = stepper2
-        self.button = machine.Pin(button_pin, Pin.IN, Pin.PULL_DOWN)
+        self.button = Pin(button_pin, Pin.IN, Pin.PULL_DOWN)
 
     distance_between_wheels = 17.5
     steps_per_wheel_rotation = 200
@@ -30,6 +30,8 @@ class Robot:
     rot = 0
     rot_expected = 0
 
+    calculated_rot = 0
+
     pos = 0
     pos_expected = 0
 
@@ -47,18 +49,22 @@ class Robot:
     def get_button(self):
         return self.button.value()
 
-    def calc_rot(self):
-        gz = self.imu.get_values()[5]
-        time_between_meas = utime.ticks_diff(utime.ticks_us(), self.last_meas) / 1000000
-        self.last_meas = utime.ticks_us()
-        self.rot += gz * time_between_meas
+    def wait_for_button_press(self):
+        while self.button.value() != 1:
+            print(self.button.value)
 
-    def track_rot(self, duration = 5):
-        self.last_meas = utime.ticks_us()
-        end_time = time.time() + duration
-        while end_time > time.time():
-            self.calc_rot()
-            print(round(self.rot, 2), self.imu.get_values()[5])
+    # def calc_rot(self):
+    #     gz = self.imu.get_values()[5]
+    #     time_between_meas = utime.ticks_diff(utime.ticks_us(), self.last_meas) / 1000000
+    #     self.last_meas = utime.ticks_us()
+    #     self.rot += gz * time_between_meas
+
+    # def track_rot(self, duration = 5):
+    #     self.last_meas = utime.ticks_us()
+    #     end_time = time.time() + duration
+    #     while end_time > time.time():
+    #         self.calc_rot()
+    #         print(round(self.rot, 2), self.imu.get_values()[5])
 
     # def run_steppers(self, speed):
     #     while self.stepper1.target_step != self.stepper1.current_step or self.stepper2.target_step != self.stepper2.current_step:
@@ -74,6 +80,9 @@ class Robot:
 
     def turnLeft(self, degrees = 90):
         self.rot_expected -= degrees
+
+    def turnRight(self, degrees = 90):
+        self.rot_expected += degrees
 
     def disable_steppers(self):
         self.stepper1.disable()
@@ -100,25 +109,24 @@ class Robot:
                 else:
                     rot_error = (360-abs(rot_error)) * -rot_error / abs(rot_error)
             pos_error = self.pos_expected - self.pos
-            # if abs(pos_error) >= 1/self.steps_per_cm:
-            #     if pos_error > 0:
-            #         self.stepper1.next_step()
-            #         self.stepper2.next_step()
-            #         self.pos += 1/self.steps_per_cm
-            #     elif pos_error < 0:
-            #         self.stepper1.next_step(-1)
-            #         self.stepper2.next_step(-1)
-            #         self.pos -= 1/self.steps_per_cm
-            if abs(rot_error) >= 1/self.steps_per_degree and count % 50 == 0:
-                with self.rot_lock:
-                    print(self.rot)
-                print(rot_error, self.rot_offset)
+            if abs(pos_error) >= 1/self.steps_per_cm:
+                if pos_error > 0:
+                    self.stepper1.next_step()
+                    self.stepper2.next_step()
+                    self.pos += 1/self.steps_per_cm
+                elif pos_error < 0:
+                    self.stepper1.next_step(-1)
+                    self.stepper2.next_step(-1)
+                    self.pos -= 1/self.steps_per_cm
+            if abs(rot_error) >= 1/self.steps_per_degree:
                 if rot_error < 0:
                     self.stepper1.next_step()
                     self.stepper2.next_step(-1)
+                    self.calculated_rot -= 1/steps_per_degree
                 elif rot_error > 0:
                     self.stepper1.next_step(-1)
                     self.stepper2.next_step()
+                    self.calculated_rot += 1/steps_per_degree
             while self.global_speed == 0:
                 pass
             # print("tick!")
@@ -126,11 +134,9 @@ class Robot:
             # print(delay_time)
             if not self.done:
                 utime.sleep_us(int(1/self.global_speed * 1000000) - delay_time)
-                pass
         print("run_bot finished!")
 
     def monitor_rotation(self):
-        imu_mag.m.ak8963.calibrate(50)
         imu_mag.last_meas = utime.ticks_us()
         imu_mag.mag_rot = imu_mag.get_mag_yaw_raw()
         imu_mag.rot = imu_mag.get_mag_yaw_raw()
@@ -188,7 +194,6 @@ class Robot:
 
     def execute_commands(self, commands, target_time):
         _thread.start_new_thread(self.monitor_rotation, ())
-        input()
         steps = self.estimate_steps(commands)
         print(steps)
         time_end = utime.ticks_ms() + target_time * 1000

@@ -25,220 +25,111 @@ class Robot:
 
     grid_size = 50
 
-    global_speed = 50
-
-    rot = 0
-    rot_expected = 0
-
-    calculated_rot = 0
-
-    pos = 0
-    pos_expected = 0
-
-    last_meas = 0
-
-    last_inst = False
-    done = False
-
-    start_delay = 4000
-
-    rot_offset = 0
-
-    rot_lock = _thread.allocate_lock()
+    global_speed = 200
+    
+    rotation_offset_factor = 0.855744 * 1.00861
+    linear_offset_factor = 100/107
 
     def get_button(self):
         return self.button.value()
 
     def wait_for_button_press(self):
         while self.button.value() != 1:
-            print(self.button.value)
+            pass
 
-    # def calc_rot(self):
-    #     gz = self.imu.get_values()[5]
-    #     time_between_meas = utime.ticks_diff(utime.ticks_us(), self.last_meas) / 1000000
-    #     self.last_meas = utime.ticks_us()
-    #     self.rot += gz * time_between_meas
+    def move_cm(self, cm = 10, dir = 1):
+        for i in range(cm * self.steps_per_cm * self.linear_offset_factor):
+            loop_end_time = utime.ticks_add(utime.ticks_us(), int(1/self.global_speed * 1000000)) 
+            self.stepper1.next_step(dir)
+            self.stepper2.next_step(dir)
+            utime.sleep_us(utime.ticks_diff(loop_end_time, utime.ticks_us()))
 
-    # def track_rot(self, duration = 5):
-    #     self.last_meas = utime.ticks_us()
-    #     end_time = time.time() + duration
-    #     while end_time > time.time():
-    #         self.calc_rot()
-    #         print(round(self.rot, 2), self.imu.get_values()[5])
+    def turn_right(self, degrees = 90):
+        steps_needed = degrees * self.steps_per_degree * self.rotation_offset_factor
+        for i in range(steps_needed):
+            loop_end_time = utime.ticks_add(utime.ticks_us(), int(1/self.global_speed * 1000000)) 
+            self.stepper1.next_step()
+            self.stepper2.next_step(0)
+            utime.sleep_us(utime.ticks_diff(int(loop_end_time), utime.ticks_us()))
 
-    # def run_steppers(self, speed):
-    #     while self.stepper1.target_step != self.stepper1.current_step or self.stepper2.target_step != self.stepper2.current_step:
-    #         self.stepper1.run()
-    #         self.stepper2.run()
-    #         utime.sleep_ms(delay_ms)
+    def move_grid(self, grids = 1, dir = 1):
+        self.move_cm(grids * self.grid_size, dir)
+        #self.turn_right(grids * 1)
 
-    def move_cm(self, cm):
-        self.pos_expected += cm
+    def turn_left(self, degrees = 90):
+        steps_needed = degrees * self.steps_per_degree * self.rotation_offset_factor
+        for i in range(steps_needed):
+            loop_end_time = utime.ticks_add(utime.ticks_us(), int(1/self.global_speed * 1000000)) 
+            self.stepper1.next_step(0)
+            self.stepper2.next_step()
+            utime.sleep_us(utime.ticks_diff(loop_end_time, utime.ticks_us()))
 
-    def move_grid(self, grid):
-        self.move_cm(grid * 50)
-
-    def turnLeft(self, degrees = 90):
-        self.rot_expected -= degrees
-
-    def turnRight(self, degrees = 90):
-        self.rot_expected += degrees
-
-    def disable_steppers(self):
-        self.stepper1.disable()
-        self.stepper2.disable()
-
-    def run_bot(self):
-        self.last_meas = utime.ticks_us()
-        with self.rot_lock:
-            rot_error = self.rot_expected - self.rot
-            if abs(rot_error) < 360 - abs(rot_error):
-                pass
-            else:
-                rot_error = (360-abs(rot_error)) * rot_error / abs(rot_error)
-            #rot_error = min(rot_error, 360-rot_error, 360 - abs(rot_error))
-        pos_error = self.pos_expected - self.pos
-        count = 0
-        while pos_error >= 1/self.steps_per_cm or rot_error >= 5/self.steps_per_degree:
-            count += 1
-            loop_start_time = utime.ticks_ms()
-            with self.rot_lock:
-                rot_error = self.rot_expected - self.rot
-                if abs(rot_error) < 360 - abs(rot_error):
-                    pass
-                else:
-                    rot_error = (360-abs(rot_error)) * -rot_error / abs(rot_error)
-            pos_error = self.pos_expected - self.pos
-            if abs(pos_error) >= 1/self.steps_per_cm:
-                if pos_error > 0:
-                    self.stepper1.next_step()
-                    self.stepper2.next_step()
-                    self.pos += 1/self.steps_per_cm
-                elif pos_error < 0:
-                    self.stepper1.next_step(-1)
-                    self.stepper2.next_step(-1)
-                    self.pos -= 1/self.steps_per_cm
-            if abs(rot_error) >= 1/self.steps_per_degree:
-                if rot_error < 0:
-                    self.stepper1.next_step()
-                    self.stepper2.next_step(-1)
-                    self.calculated_rot -= 1/steps_per_degree
-                elif rot_error > 0:
-                    self.stepper1.next_step(-1)
-                    self.stepper2.next_step()
-                    self.calculated_rot += 1/steps_per_degree
-            while self.global_speed == 0:
-                pass
-            # print("tick!")
-            delay_time = utime.ticks_diff(utime.ticks_ms(), loop_start_time) * 1000
-            # print(delay_time)
-            if not self.done:
-                utime.sleep_us(int(1/self.global_speed * 1000000) - delay_time)
-        print("run_bot finished!")
-
-    def monitor_rotation(self):
-        imu_mag.last_meas = utime.ticks_us()
-        imu_mag.mag_rot = imu_mag.get_mag_yaw_raw()
-        imu_mag.rot = imu_mag.get_mag_yaw_raw()
-        start_time = utime.ticks_ms() + self.start_delay
-        while utime.ticks_diff(start_time, utime.ticks_ms()) > 0:
-            imu_mag.get_rot()
-            with self.rot_lock:
-                self.rot = imu_mag.rot
-        while not self.done:
-            imu_mag.get_rot()
-            with self.rot_lock:
-                self.rot = (imu_mag.rot - self.rot_offset) % 360
-
-    def test_run(self, speed = 50, duration = 5):
-        end_time = time.time() + duration
-        while end_time > time.time():
-            stepper1.next_step()
-            stepper2.next_step()
-            utime.sleep_us(int(1/speed * 1000000))
-
-    def estimate_steps(self, commands):
-        total_steps = 0
-        self.rot_offset = self.rot
-        for command in commands:
-            command_list = command.split(" ")
-            if command_list[0] == "m" or command_list[0] == "b":
-                distance = float(command_list[1])
-                if len(command_list) >= 3 and command_list[2] == "c":
-                    total_steps += self.steps_per_cm * distance
-                else:
-                    total_steps += self.steps_per_cm * distance * self.grid_size
-            elif command_list[0] == "r" or command_list[0] == "l":
-                if len(command_list) >= 2:
-                    degrees = float(command_list[1])
-                else:
-                    degrees = 90
-                total_steps += self.steps_per_degree * degrees
-
-        return total_steps
-
-    def calc_time_for_command(self, command):
-        time_for_command = 0
+    def process_command(self, command):
+        command = command.split(" ")
         if command[0] == "m" or command[0] == "b":
-            if len(command) >= 3 and command[2] == "c":
-                time_for_command = self.steps_per_cm * float(command[1]) / self.global_speed
+            if len(command) > 1:
+                distance = float(command[1])
             else:
-                time_for_command = self.steps_per_cm * float(command[1]) * 50 / self.global_speed
-        elif command[0] == "l" or command[0] == "r":
-            if len(command) >= 2:
-                degrees = command[1]
+                distance = 1.00
+            if len(command) > 2 and command[2] == "c":
+                return distance * self.steps_per_cm * self.linear_offset_factor
             else:
-                degrees = 90
-            time_for_command = self.steps_per_degree * degrees / self.global_speed
-        return time_for_command
+                return distance * 50 * self.steps_per_cm
+        elif command [0] == "l" or command[0] == "r":
+            if len(command) > 1:
+                degrees = float(command[1])
+            else:
+                degrees = 90.0
+            return degrees * self.steps_per_degree * self.rotation_offset_factor
 
+    def process_commands(self, commands):
+        steps_total = 0
+        for i in commands:
+            steps = self.process_command(i)
+            steps_total += steps
+        return steps_total
+
+    def execute_command(self, command):
+        command = command.split(" ")
+        if command[0] == "m":
+            if len(command) > 1:
+                distance = float(command[1])
+            else:
+                distance = 1.00
+            if len(command) > 2 and command[2] == "c":
+                self.move_cm(distance)
+            else:
+                self.move_grid(distance)
+        elif command[0] == "b":
+            if len(command) > 1:
+                distance = float(command[1])
+            else:
+                distance = 1.00
+            if len(command) > 2 and command[2] == "c":
+                self.move_cm(distance, 0)
+            else:
+                self.move_grid(distance, 0)
+        elif command[0] == "l":
+            if len(command) > 1:
+                degrees = float(command[1])
+            else:
+                degrees = 90.0
+            self.turn_left(degrees)
+        elif command[0] == "r":
+            if len(command) > 1:
+                degrees = float(command[1])
+            else:
+                degrees = 90.0
+            self.turn_right(degrees)
+    
     def execute_commands(self, commands, target_time):
-        _thread.start_new_thread(self.monitor_rotation, ())
-        steps = self.estimate_steps(commands)
-        print(steps)
-        time_end = utime.ticks_ms() + target_time * 1000
-        self.global_speed = steps/target_time
-        for i in range(len(commands)):
-            command = commands[i]
-            command_list = command.split(" ")
-
-            if command_list[0] == "m":
-                distance = float(command_list[1])
-
-                if len(command_list) >= 3 and command_list[2] == "c":
-                    self.move_cm(distance)
-                    steps -= self.steps_per_cm * distance
-                else:
-                    self.move_grid(distance)
-                    steps -= self.steps_per_cm * distance * self.grid_size
-
-            elif command_list[0] == "b":
-                distance = float(command_list[1]) * -1
-                if len(command_list) >= 3 and command_list[2] == "c":
-                    self.move_cm(distance)
-                    steps -= self.steps_per_cm * distance
-                else:
-                    self.move_grid(distance)
-                    steps -= self.steps_per_cm * distance * self.grid_size
-
-            elif command_list[0] == "r":
-                if len(command_list) >= 2:
-                    degrees = float(command_list[1])
-                else:
-                    degrees = 90
-                self.turnLeft(-1 * degrees)
-                steps -= self.steps_per_degree * degrees
-            elif command_list[0] == "l":
-                if len(command_list) >= 2:
-                    degrees = float(command_list[1])
-                else:
-                    degrees = 90
-                self.turnLeft(degrees)
-                steps -= self.steps_per_degree * degrees
-            self.run_bot()
-            time_left = utime.ticks_diff(time_end, utime.ticks_ms()) / 1000
-            print(time_left)
-            self.global_speed = steps/time_left
-        self.done = True
-
-        print("done executing_commands!")
+        steps_total = self.process_commands(commands)
+        self.global_speed = steps_total/target_time
+        end_time = utime.ticks_add(utime.ticks_ms(), int(target_time * 1000))
+        for command in commands:
+            self.execute_command(command)
+            steps_total -= self.process_command(command)
+            time_left = utime.ticks_diff(end_time, utime.ticks_ms())
+            self.global_speed = steps_total / time_left * 1000
+        
+    

@@ -3,11 +3,12 @@ from time import sleep
 import utime
 
 class Stepper_2_Pin:
-    current_step = 0
     def __init__(self, step_pin, dir_pin):
+        self.current_step = 0
+        self.dir = 1
         self.dir_pin = Pin(dir_pin, Pin.OUT)
         self.step_pin = Pin(step_pin, Pin.OUT)
-        self.dir_pin.value(1)
+        self.dir_pin.value(self.dir)
 
     @staticmethod
     def set_pin(pin, val):
@@ -17,7 +18,7 @@ class Stepper_2_Pin:
             pin.low()
 
     @staticmethod
-    def pulse_pin(pin, delay = 100):
+    def pulse_pin(pin, delay = 2):
         pin.high()
         utime.sleep_us(delay)
         pin.low()

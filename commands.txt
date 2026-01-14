@@ -1,5 +1,4 @@
 set encoders on
-m 1
-r 1
-l 1
-b 1
+m 2
+l
+r

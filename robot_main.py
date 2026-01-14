@@ -11,19 +11,20 @@ NO_STRINGS = ["off", "no", "false"]
 
 class Robot:
 
-    def __init__(self, stepper1, stepper2, encoder1, encoder2, button_pin = 22, microsteps = 1, use_encoders = True):
+    def __init__(self, stepper1, stepper2, encoder1_pin = 26, encoder2_pin = 27, button_pin = 22, microsteps = 1, use_encoders = True):
         self.stepper1 = stepper1
         self.stepper2 = stepper2
         self.button = Pin(button_pin, Pin.IN, Pin.PULL_DOWN)
-        self.encoder1 = encoder1
-        self.encoder2 = encoder2
+        self.encoder1 = Encoder(encoder1_pin, direction = -1)
+        self.encoder2 = Encoder(encoder2_pin)
+        self.encoder1_expected = 0
+        self.encoder2_expected = 0
 
         self.use_encoders = use_encoders
 
         self.microsteps = microsteps
 
         self.distance_between_wheels = 17.5
-        self.distance_between_encoders = 19.6
 
         self.steps_per_wheel_rotation = 200
         self.wheel_diameter = 7.2
@@ -48,7 +49,10 @@ class Robot:
         self.acceleration = 200 * self.microsteps
         self.command_delay = 0
 
-        print (self.steps_per_wheel_rotation)
+        self.distance_between_encoders = 20.5
+        self.encoder_turn_offset = 1
+        self.encoder_arc_factor = self.distance_between_encoders/self.distance_between_wheels * self.encoder_turn_offset
+
 
     def reset_encoders(self):
         self.encoder1.set_zero()
@@ -84,7 +88,6 @@ class Robot:
         max_speed = self.calc_max_speed(time_alotted, num_steps)
         distance_to_slow_down = 999999999
         distance_to_accelerate = 999999999
-        self.reset_encoders()
         loop_end_time = utime.ticks_us()
         for i in range(num_steps):
             # self.global_speed = 200
@@ -102,20 +105,31 @@ class Robot:
             loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.global_speed) * 1000000)) 
             self.stepper1.next_step(dir)
             self.stepper2.next_step(dir)
-            self.update_encoders
+            self.update_encoders()
             while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
                 pass
-        if use_encoders:
-            while int(encoder1.get_pos()) != num_steps or int(encoder2.get_pos()) != num_steps:
+        if self.use_encoders:
+            e1_done = False
+            e2_done = False
+            self.encoder1_expected += num_steps
+            self.encoder2_expected += num_steps
+            while not e2_done or not e1_done:
                 loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.global_speed) * 1000000)) 
-                if encoder1.get_pos > num_steps:
-                    stepper1.next_step(1)
-                elif encoder1.get_pos < num_steps:
-                    stepper1.next_step(0)
-                if encoder2.get_pos > num_steps:
-                    stepper2.next_step(1)
-                elif encoder2.get_pos < num_steps:
-                    stepper2.next_step(0)
+                self.update_encoders()
+                if not e1_done:
+                    if self.encoder1.get_cm_since_start() * self.steps_per_cm > self.encoder1_expected:
+                        self.stepper1.next_step(0)
+                    elif self.encoder1.get_cm_since_start() * self.steps_per_cm < self.encoder1_expected:
+                        self.stepper1.next_step(1)
+                    if abs(self.encoder1.get_cm_since_start() * self.steps_per_cm - self.encoder1_expected) < 1:
+                        e1_done = True
+                if not e2_done:
+                    if self.encoder2.get_cm_since_start() * self.steps_per_cm > self.encoder2_expected:
+                        self.stepper2.next_step(0)
+                    elif self.encoder2.get_cm_since_start() * self.steps_per_cm < self.encoder2_expected:
+                        self.stepper2.next_step(1)
+                    if abs(self.encoder2.get_cm_since_start() * self.steps_per_cm - self.encoder2_expected) < 1:
+                        e2_done = True
                 while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
                     pass
         
@@ -141,8 +155,33 @@ class Robot:
             loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.global_speed) * 1000000)) 
             self.stepper1.next_step()
             self.stepper2.next_step(0)
+            self.update_encoders()
             while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
                 pass
+        if self.use_encoders:
+            e1_done = False
+            e2_done = False
+            self.encoder1_expected += steps_needed * self.encoder_arc_factor
+            self.encoder2_expected -= steps_needed * self.encoder_arc_factor
+            while not e2_done or not e1_done:
+                loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.global_speed) * 1000000)) 
+                self.update_encoders()
+                if not e1_done:
+                    if self.encoder1.get_cm_since_start() * self.steps_per_cm > self.encoder1_expected:
+                        self.stepper1.next_step(0)
+                    elif self.encoder1.get_cm_since_start() * self.steps_per_cm < self.encoder1_expected:
+                        self.stepper1.next_step(1)
+                    if abs(self.encoder1.get_cm_since_start() * self.steps_per_cm - self.encoder1_expected) < 1:
+                        e1_done = True
+                if not e2_done:
+                    if self.encoder2.get_cm_since_start() * self.steps_per_cm > self.encoder2_expected:
+                        self.stepper2.next_step(0)
+                    elif self.encoder2.get_cm_since_start() * self.steps_per_cm < self.encoder2_expected:
+                        self.stepper2.next_step(1)
+                    if abs(self.encoder2.get_cm_since_start() * self.steps_per_cm - self.encoder2_expected) < 1:
+                        e2_done = True
+                while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
+                    pass
 
     def move_grid(self, grids = 1, time_for_command = 1, dir = 1):
         self.move_cm(grids * self.grid_size, time_for_command, dir)
@@ -170,8 +209,33 @@ class Robot:
             loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.global_speed) * 1000000)) 
             self.stepper1.next_step(0)
             self.stepper2.next_step()
+            self.update_encoders()
             while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
                 pass
+        if self.use_encoders:
+            e1_done = False
+            e2_done = False
+            self.encoder1_expected -= steps_needed * self.encoder_arc_factor
+            self.encoder2_expected += steps_needed * self.encoder_arc_factor
+            while not e2_done or not e1_done:
+                loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.global_speed) * 1000000)) 
+                self.update_encoders()
+                if not e1_done:
+                    if self.encoder1.get_cm_since_start() * self.steps_per_cm > self.encoder1_expected:
+                        self.stepper1.next_step(0)
+                    elif self.encoder1.get_cm_since_start() * self.steps_per_cm < self.encoder1_expected:
+                        self.stepper1.next_step(1)
+                    if abs(self.encoder1.get_cm_since_start() * self.steps_per_cm - self.encoder1_expected) < 1:
+                        e1_done = True
+                if not e2_done:
+                    if self.encoder2.get_cm_since_start() * self.steps_per_cm > self.encoder2_expected:
+                        self.stepper2.next_step(0)
+                    elif self.encoder2.get_cm_since_start() * self.steps_per_cm < self.encoder2_expected:
+                        self.stepper2.next_step(1)
+                    if abs(abs(self.encoder2.get_cm_since_start() * self.steps_per_cm - self.encoder2_expected)) < 1:
+                        e2_done = True
+                while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
+                    pass
 
     def calc_min_time(self, distance, acceleration):
         time = (4 * distance / acceleration)**0.5
@@ -199,6 +263,7 @@ class Robot:
                 use_encoders = True
             elif command[2].lower in NO_STRINGS:
                 use_encoders = False
+            return 0
 
     def process_commands(self, commands, target_time):
         steps_total = 0
@@ -250,7 +315,7 @@ class Robot:
         self.average_speed = steps_total/target_time
         print("average_speed:", self.average_speed)
         end_time = utime.ticks_add(utime.ticks_ms(), int(target_time * 1000))
-
+        self.reset_encoders()
         for i in range(len(commands)):
             command = commands[i]
             time_for_command = command_distances[i] / self.average_speed

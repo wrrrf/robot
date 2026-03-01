@@ -1,4 +1,30 @@
-set encoders on
+time 67
+set encoders off
+m 0.5
+l
+m 1
+r
+m 1
+b 1
+l
+m 1
+r
+m 3
+r
+m 2
+r
 m 2
 l
+m 1
+l
+m 1
+b 1
 r
+m 1
+r
+m 1
+b 1
+r
+m 1
+l
+m 1

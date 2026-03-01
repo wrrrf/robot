@@ -1,0 +1,3 @@
+time 5
+set encoders on
+m 3

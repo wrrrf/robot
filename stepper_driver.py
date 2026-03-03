@@ -3,14 +3,38 @@ from time import sleep
 import rp2
 import utime
 
+@rp2.asm_pio(set_init=(rp2.PIO.OUT_LOW,))
+def stepper_manager():
+    label("loop_start")
+    pull(noblock)
+    mov(x, osr)
+    jmp(not_x, "wait")
+    mov(y, x)
+    set(pins, 1)[31]
+    nop()
+    set(pins, 0)
+    label("delay")
+    jmp(x_dec, "delay")
+    mov(x, y)
+    jmp("loop_start")
+
+    label("wait")
+    pull(noblock)
+    mov(x, osr)
+    jmp(not_x, "wait")
+    mov(y, x)
+    jmp("loop_start")
+
 class Stepper_2_Pin:
-    def __init__(self, step_pin, dir_pin):
+    def __init__(self, step_pin, dir_pin, pio_ID = 0):
         self.current_step = 0
         self.dir = 1
-        self.dir_pin = Pin(dir_pin, Pin.OUT)
-        self.step_pin = Pin(step_pin, Pin.OUT)
+        self.dir_pin = Pin(dir_pin, Pin.OUT, value=0)
+        self.step_pin = Pin(step_pin, Pin.OUT, value=0)
+        self.dir_pin.init(Pin.OUT, pull=None) 
+        self.step_pin.init(Pin.OUT, pull=None)
         self.dir_pin.value(self.dir)
-        self.sm = rp2.StateMachine(0, self.stepper_manager, freq = 1000000, set_base=self.step_pin)
+        self.sm = rp2.StateMachine(pio_ID, stepper_manager, freq = 1000000, set_base=self.step_pin, out_base=self.step_pin)
         self.sm.active(1)
 
     @staticmethod
@@ -32,28 +56,6 @@ class Stepper_2_Pin:
     #     set(pins, 1)[31]
     #     set(pins, 0)
 
-    @rp2.asm_pio(set_init=rp2.PIO.OUT_LOW)
-    def stepper_manager():
-        label("loop_start")
-        pull(noblock)
-        mov(x, osr)
-        jmp(not_x, "wait")
-        mov(y, x)
-        set(pins, 1)[31]
-        nop()
-        set(pins, 0)
-        label("delay")
-        jmp(x_dec, "delay")
-        mov(x, y)
-        jmp("loop_start")
-
-        label("wait")
-        pull(block)
-        mov(x, osr)
-        jmp(not_x, "wait")
-        mov(y, x)
-        jmp("loop_start")
-
     def set_speed(self, speed): #in steps/s
         if speed == 0:
             self.sm.put(0)
@@ -61,10 +63,9 @@ class Stepper_2_Pin:
             delay = int(1000000/speed)
             if self.sm.tx_fifo() < 1:
                 self.sm.put(delay - 31)
-                print("speed set too", speed)
 
     def set_dir(self, direction):
-        if dir == 1:
+        if direction == 1:
             self.dir_pin.value(1)
         else:
             self.dir_pin.value(0)
@@ -77,7 +78,6 @@ class Stepper_2_Pin:
         pass
 
 class Stepper_4_Pin():
-
     step_sequence = [
         [1, 0, 1, 0],
         [0, 1, 1, 0],

@@ -6,8 +6,8 @@ from file_to_lines import file_to_lines
 led = Pin(25, Pin.OUT)
 led.high()
 def main():
-    stepper1=stepper_driver.Stepper_2_Pin(0, 1)
-    stepper2=stepper_driver.Stepper_2_Pin(2, 3)
+    stepper2=stepper_driver.Stepper_2_Pin(2, 3, 0)
+    stepper1=stepper_driver.Stepper_2_Pin(0, 1, 1)
     try:
         encoder1=encoder.Encoder(6, 7, 4, i2c_id=1, direction=-1)
         encoder2=encoder.Encoder(8, 9, 5)

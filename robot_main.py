@@ -58,6 +58,8 @@ class Robot:
         self.encoder_arc_factor = self.distance_between_encoders/self.distance_between_wheels * self.encoder_turn_offset
 
         self.adjustment_speed = 100 * self.microsteps;
+        self.adjustment_percent_of_max_speed = 0.20
+        self.moving_adjustment_percent_of_max_speed = 0.10
 
         self.stop_tracking = False
         self.ignore_large_deviations = False
@@ -67,6 +69,8 @@ class Robot:
 
         self.encoder1_last_command = 0
         self.encoder2_last_command = 0
+
+        self.control_loop_speed = 200
 
     def track_encoders(self):
         self.reset_encoders()
@@ -105,8 +109,6 @@ class Robot:
         while self.button.value() != 1:
             pass
 
-    @rp2
-
     def move_cm(self, cm = 10, time_alotted = 1, dir = 1):
         self.global_speed = 10
         num_steps = cm * self.steps_per_cm * self.linear_offset_factor
@@ -125,36 +127,37 @@ class Robot:
             direction_sign = 1
         else:
             direction_sign = -1
-        for i in range(num_steps):
-            if self.global_speed < max_speed and i < distance_to_accelerate:
-                self.global_speed += self.acceleration * (1/(self.global_speed))
+        self.stepper1.set_dir(direction_sign)
+        self.stepper2.set_dir(direction_sign)
+        avg_cm = 0
+        while(cm_since_command_start_1 < cm and cm_since_command_start_2 < cm):
+            if (self.use_encoders):
+                avg_cm = (cm_since_command_start_1 + cm_since_command_start_2)/2
+            else:
+                avg_cm += self.global_speed / self.steps_per_cm * (1/self.control_loop_speed)
+            if self.global_speed < max_speed and avg_cm < distance_to_accelerate:
+                self.global_speed += self.acceleration * (1/(self.control_loop_speed))
                 if self.global_speed >= max_speed:
-                    distance_to_slow_down = num_steps - i
-                    distance_to_accelerate = i
+                    distance_to_slow_down = cm - avg_cm
+                    distance_to_accelerate = avg_cm
                     #print(distance_to_accelerate, distance_to_slow_down, num_steps)
             if self.global_speed > max_speed:
                 self.global_speed = max_speed
-            if i >=  distance_to_slow_down:
-                self.global_speed -= self.acceleration * (1/(self.global_speed))
+            if avg_cm >= distance_to_slow_down:
+                self.global_speed -= self.acceleration * (1/(self.control_loop_speed))
             if self.global_speed < 10:
                 self.global_speed = 10 
-            loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.global_speed) * 1000000)) 
-            if i % 10 == 0 and self.use_encoders:
-                cm_since_command_start_1 = self.encoder1.get_cm_since_start() - self.encoder1_last_command
-                cm_since_command_start_2 = self.encoder2.get_cm_since_start() - self.encoder2_last_command
-                if (cm_since_command_start_1 - cm_since_command_start_2) * direction_sign * self.steps_per_cm >= 1:
-                    i -= 1
-                    #distance_to_slow_down+=1
-                else:
-                    self.stepper1.next_step(dir)
-                if (cm_since_command_start_2 - cm_since_command_start_1) * direction_sign *  self.steps_per_cm >= 1:
-                    i -= 1
-                    #distance_to_slow_down+=1
-                else:
-                    self.stepper2.next_step(dir)
+            loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.control_loop_speed) * 1000000)) 
+            cm_since_command_start_1 = self.encoder1.get_cm_since_start() - self.encoder1_last_command
+            cm_since_command_start_2 = self.encoder2.get_cm_since_start() - self.encoder2_last_command
+            if (cm_since_command_start_1 - cm_since_command_start_2) * direction_sign * self.steps_per_cm >= 1:
+                self.stepper1.set_speed(self.global_speed - self.global_speed * self.moving_adjustment_percent_of_max_speed)
             else:
-                self.stepper1.next_step(dir)
-                self.stepper2.next_step(dir)
+                self.stepper1.set_speed(self.global_speed)
+            if (cm_since_command_start_2 - cm_since_command_start_1) * direction_sign *  self.steps_per_cm >= 1:
+                self.stepper2.set_speed(self.global_speed - self.global_speed * self.moving_adjustment_percent_of_max_speed)
+            else:
+                self.stepper2.set_speed(self.global_speed)
             while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
                 pass
         if self.use_encoders:

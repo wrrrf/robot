@@ -3,6 +3,7 @@ import time
 import utime
 import math
 import _thread
+import rp2
 from machine import Pin
 from encoder import Encoder
 
@@ -103,6 +104,8 @@ class Robot:
     def wait_for_button_press(self):
         while self.button.value() != 1:
             pass
+
+    @rp2
 
     def move_cm(self, cm = 10, time_alotted = 1, dir = 1):
         self.global_speed = 10

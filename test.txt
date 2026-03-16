@@ -1,3 +1,0 @@
-time 5
-set encoders off
-m 3

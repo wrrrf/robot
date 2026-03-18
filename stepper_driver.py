@@ -35,7 +35,6 @@ class Stepper_2_Pin:
         self.step_pin.init(Pin.OUT, pull=None)
         self.dir_pin.value(self.dir)
         self.sm = rp2.StateMachine(pio_ID, stepper_manager, freq = 1000000, set_base=self.step_pin, out_base=self.step_pin)
-        self.sm.active(1)
 
     @staticmethod
     def set_pin(pin, val):
@@ -55,6 +54,9 @@ class Stepper_2_Pin:
     #     pull(block)
     #     set(pins, 1)[31]
     #     set(pins, 0)
+
+    def stepper_on(self, state):
+        self.sm.active(state)
 
     def set_speed(self, speed): #in steps/s
         if speed == 0:

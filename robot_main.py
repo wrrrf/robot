@@ -6,6 +6,7 @@ import _thread
 import rp2
 from machine import Pin
 from encoder import Encoder
+from pid import Pid_Controller as PID
 
 YES_STRINGS = ["on", "yes", "true"]
 NO_STRINGS = ["off", "no", "false"]
@@ -59,7 +60,7 @@ class Robot:
 
         self.adjustment_speed = 100 * self.microsteps;
         self.adjustment_percent_of_max_speed = 0.20
-        self.moving_adjustment_percent_of_max_speed = 0.10
+        self.moving_adjustment_percent_of_max_speed = 0.05
 
         self.stop_tracking = False
         self.ignore_large_deviations = False
@@ -109,7 +110,7 @@ class Robot:
         while self.button.value() != 1:
             pass
 
-    def move_cm(self, cm = 10, time_alotted = 1, dir = 1):
+    def move_cm(self, cm = 10, time_alotted = 1, direction = 1):
         self.global_speed = 10
         num_steps = cm * self.steps_per_cm * self.linear_offset_factor
         print("num_steps calculated")
@@ -123,13 +124,14 @@ class Robot:
         # start_cm_2 = self.encoder2.get_cm_since_start()
         cm_since_command_start_1 = 0
         cm_since_command_start_2 = 0
-        if dir == 1:
+        if direction == 1:
             direction_sign = 1
         else:
             direction_sign = -1
         self.stepper1.set_dir(direction_sign)
         self.stepper2.set_dir(direction_sign)
         avg_cm = 0
+        stepper_diff_pid = PID(1, 1, 1)
         while(cm_since_command_start_1 < cm and cm_since_command_start_2 < cm):
             if (self.use_encoders):
                 avg_cm = (cm_since_command_start_1 + cm_since_command_start_2)/2
@@ -150,21 +152,23 @@ class Robot:
             loop_end_time = utime.ticks_add(loop_end_time, int(1/(self.control_loop_speed) * 1000000)) 
             cm_since_command_start_1 = self.encoder1.get_cm_since_start() - self.encoder1_last_command
             cm_since_command_start_2 = self.encoder2.get_cm_since_start() - self.encoder2_last_command
-            if (cm_since_command_start_1 - cm_since_command_start_2) * direction_sign * self.steps_per_cm >= 1:
-                self.stepper1.set_speed(self.global_speed - self.global_speed * self.moving_adjustment_percent_of_max_speed)
-            else:
-                self.stepper1.set_speed(self.global_speed)
-            if (cm_since_command_start_2 - cm_since_command_start_1) * direction_sign *  self.steps_per_cm >= 1:
-                self.stepper2.set_speed(self.global_speed - self.global_speed * self.moving_adjustment_percent_of_max_speed)
-            else:
-                self.stepper2.set_speed(self.global_speed)
+            encoders_diff = cm_since_command_start_2 - cm_since_command_start_1
+            stepper_diff_pid.update_vals(encoders_diff)
+            steppers_diff = stepper_diff_pid.get_value()
+            if (encoders_diff > 1/self.steps_per_cm):
+                steppers_diff = 0
+                stepper_diff_pid.reset_controller()
+            self.stepper1.set_speed(self.global_speed + steppers_diff / 2)
+            self.stepper2.set_speed(self.global_speed - steppers_diff / 2)
             while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
                 pass
+        self.stepper1.set_speed(0)
+        self.stepper2.set_speed(0)
         if self.use_encoders:
             self.global_speed = self.adjustment_speed
             e1_done = False
             e2_done = False
-            if dir == 1:
+            if direction == 1:
                 self.encoder1_expected += num_steps / self.linear_offset_factor * self.encoder_linear_offset
                 self.encoder2_expected += num_steps / self.linear_offset_factor * self.encoder_linear_offset
             else:
@@ -260,8 +264,8 @@ class Robot:
                         e2_done = False
                 while utime.ticks_diff(int(loop_end_time), utime.ticks_us()) > 0:
                     pass
-    def move_grid(self, grids = 1, time_for_command = 1, dir = 1):
-        self.move_cm(grids * self.grid_size, time_for_command, dir)
+    def move_grid(self, grids = 1, time_for_command = 1, direction = 1):
+        self.move_cm(grids * self.grid_size, time_for_command, direction)
         #self.turn_right(grids * 1)
 
     def turn_left(self, degrees = 90, time_alotted = 1):
@@ -409,6 +413,8 @@ class Robot:
         #print(sum(command_times))
         time_change = 0
         commands_left = len(commands)
+        self.stepper1.stepper_on(1)
+        self.stepper2.stepper_on(1)
         start_time = utime.ticks_ms()
         for i in range(len(commands)):
             command = commands[i]
@@ -427,6 +433,8 @@ class Robot:
             print(f"time left: {time_left/1000}\ntime_for_command: {time_for_command}\ntime_sum: {time_sums}")
             with open("log.txt", "a") as log:
                 log.write(str(time_for_command))
+        self.stepper1.set_speed(0)
+        self.stepper2.set_speed(0)
         print(f"time elapsed: {utime.ticks_diff(utime.ticks_ms(), start_time)}")
         self.stop_tracking = True
         

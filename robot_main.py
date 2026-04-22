@@ -73,11 +73,45 @@ class Robot:
 
         self.control_loop_speed = 200
 
+        self.x = 0
+        self.y = 0
+        self.rot = 0
+
     def track_encoders(self):
         self.reset_encoders()
         while not self.stop_tracking:
             self.update_encoders()
         self.stop_tracking = True
+
+    @micropython.native
+    def track_position(self):
+        self.reset_encoders()
+        left_encoder_prev = 0
+        right_encoder_prev = 0
+        count = 0
+        start_time = utime.ticks_ms()
+        while not self.stop_tracking:
+            self.update_encoders()
+            left_encoder = self.encoder1.get_cm_since_start()
+            right_encoder = self.encoder2.get_cm_since_start()
+            tmp = self.rot
+            self.rot = (right_encoder-left_encoder)/(self.distance_between_encoders * math.pi) * 180 * self.encoder_turn_offset
+            rot_rad = self.rot * math.pi / 180
+            rot_change = (self.rot - tmp) * math.pi / 180
+            left_encoder_change = left_encoder - left_encoder_prev
+            right_encoder_change = right_encoder - right_encoder_prev
+            encoder_avg = (right_encoder_change + left_encoder_change) / 2
+            self.x += (left_encoder_change + right_encoder_change)/2 * math.cos(rot_rad + rot_change/2)
+            self.y += (left_encoder_change + right_encoder_change)/2 * math.sin(rot_rad + rot_change/2)
+
+            print(f"x: {round(self.x, 2)} cm\ny: {round(self.y, 2)} cm\nrot:{round(self.rot, 2)}")
+
+            left_encoder_prev = left_encoder
+            right_encoder_prev = right_encoder
+            count+=1
+        run_time = utime.ticks_diff(utime.ticks_ms(), start_time)
+        self.stop_tracking = True
+        print(f"ran at {count/run_time * 1000} Hz")
 
     def reset_encoders(self):
         self.encoder1.set_zero()
@@ -131,7 +165,7 @@ class Robot:
         self.stepper1.set_dir(direction_sign)
         self.stepper2.set_dir(direction_sign)
         avg_cm = 0
-        stepper_diff_pid = PID(1, 1, 1)
+        stepper_diff_pid = PID(1, 0.5, 0.5)
         while(cm_since_command_start_1 < cm and cm_since_command_start_2 < cm):
             if (self.use_encoders):
                 avg_cm = (cm_since_command_start_1 + cm_since_command_start_2)/2

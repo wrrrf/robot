@@ -21,8 +21,14 @@ def main():
     print("starting!")
     utime.sleep_ms(3000)
     try:
+        vehicle.encoder1.set_zero()
+        vehicle.encoder2.set_zero()
         vehicle.start_tracking()
         while True:
             print(f"position: {vehicle.x}, {vehicle.y}\nangle: {vehicle.angle}\n")
+            utime.sleep_ms(250)
     except KeyboardInterrupt:
         vehicle.stop_tracking()
+
+if __name__ == "__main__":
+    main()

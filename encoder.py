@@ -6,7 +6,7 @@ I2C_POS_ADDR = 0x0c
 I2C_POS_LEN = 2
 
 class Encoder:
-    def __init__(self, sda, scl, dir_pin, max_diff = 2048, direction = 1, wheel_diameter = 3.3, resolution = 4096, i2c_id=0, fake = False):
+    def __init__(self, sda, scl, dir_pin, max_diff = 2048, direction = 1, wheel_diameter = 3.25, resolution = 4096, i2c_id=0, fake = False):
         self.fake = fake
         if not self.fake:
             self.i2c = I2C(sda = sda, scl = scl, freq = 400000, id=i2c_id)
@@ -21,8 +21,8 @@ class Encoder:
             self.start_offset_degrees = 0
             self.dir = direction
             self.dir_pin = Pin(dir_pin, Pin.OUT)
-            self.wheel_diameter = 3.3
-            self.cm_offset = 99.6/100
+            self.wheel_diameter = 3.25
+            self.cm_offset = 1
             if self.dir == 1:
                 self.dir_pin.low()
             else:

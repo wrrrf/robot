@@ -15,7 +15,7 @@ def main():
         encoder1 = encoder.Encoder(6, 7, 4, i2c_id=1, direction=-1, fake = True)
         encoder2 = encoder.Encoder(8, 9, 5, fake = True)
         print("WARNING, ENCODERS FAILED TO INITIALIZE")
-    vehicle = ev.Ev(stepper1, stepper2, encoder1, encoder2, microsteps = 8)
+    vehicle = vehicle.Vehicle(stepper1, stepper2, encoder1, encoder2, microsteps = 8)
     print("waiting for button press . . .")
     vehicle.wait_for_button_press()
     print("starting!")

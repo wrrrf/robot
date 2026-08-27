@@ -59,6 +59,11 @@ class Stepper_2_Pin:
         self.sm.active(state)
 
     def set_speed(self, speed): #in steps/s
+        if(speed >= 0):
+            self.set_dir(1)
+        else:
+            self.set_dir(0)
+        speed = abs(int(speed))
         if speed == 0:
             self.sm.put(0)
         else:

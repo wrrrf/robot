@@ -53,6 +53,8 @@ class Vehicle:
         self.stepper2.steps_per_cm = self.steps_per_cm
         print(f"steps_per_cm: {self.steps_per_cm}")
 
+        self.run_allowance = 0.25
+
         try:
             with open("ev.conf") as config_file:
                 for line in config_file.readlines():
@@ -135,17 +137,17 @@ class Vehicle:
             if (self.angle > math.pi):
                 self.angle = -(math.pi - self.angle % (math.pi))
 
-    # def set_speed(self, speed): #in cm/s
-    #     print(f"speed: {speed}")
-    #     self.stepper1.set_speed(speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
-    #     self.stepper2.set_speed(speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
-    #     self.target_speed = speed
-
     def set_speed(self, speed): #in cm/s
         print(f"speed: {speed}")
-        self.stepper1.set_speed(speed)
-        self.stepper2.set_speed(speed)
+        self.stepper1.set_speed(speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
+        self.stepper2.set_speed(speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
         self.target_speed = speed
+
+    # def set_speed(self, speed): #in cm/s
+    #     print(f"speed: {speed}")
+    #     self.stepper1.set_speed(speed)
+    #     self.stepper2.set_speed(speed)
+    #     self.target_speed = speed
 
     def set_turn(self, turn_rate):
         self.target_turn_rate = turn_rate
@@ -180,7 +182,7 @@ class Vehicle:
     def run_to_target(self, time):
         self.stepper1.stepper_on(1)
         self.stepper2.stepper_on(1)
-        pid_controller = PID(1, 0, 0, 100, -100);
+        pid_controller = PID(3, 0.2, 0.05, 100, -100);
         stanley_controller = Stanley(1)
         distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
         o_factor = 6 * distance / time ** 3
@@ -191,7 +193,8 @@ class Vehicle:
         start_y = self.y
         distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
         max_speed = -1
-        while (utime.ticks_diff(end_time, current_time) >= 0):
+        count = 0
+        while (utime.ticks_diff(utime.ticks_add(end_time, int(self.run_allowance * 1000000)), current_time) >= 0):
             target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time)
             error = target_distance - distance_since_start
             pid_controller.update_vals(error)
@@ -199,11 +202,9 @@ class Vehicle:
             heading_error = self.get_heading_error(start_x, start_y, self.target_x, self.target_y)
             crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
             turn = stanley_controller.get_value(heading_error, crosstrack_error, self.target_speed)
-            if(speed > max_speed):
-                max_speed = speed
+            print(f"type_speed: {type(speed)}")
             self.set_speed(speed)
-            # self.set_turn(turn)
-            # self.set_speed(19.95578)
+            self.set_turn(turn)
             print(f"turn: {turn}")
             print(f"current_angle: {self.angle}")
             print(f"heading_error: {heading_error}")
@@ -214,9 +215,9 @@ class Vehicle:
             distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
             utime.sleep_ms(10)
+            count += 1
         
         print(f"ended at: {self.x, self.y}")
-        print(f"max recorded speed: {max_speed}")
         self.set_speed(0)
         self.set_turn(0)
 

@@ -36,6 +36,7 @@ class Stepper_2_Pin:
         self.dir_pin.value(self.dir)
         self.sm = rp2.StateMachine(pio_ID, stepper_manager, freq = 1000000, set_base=self.step_pin, out_base=self.step_pin)
         self.steps_per_cm = steps_per_cm
+        self.max_delay = 100000
 
     @staticmethod
     def set_pin(pin, val):
@@ -69,6 +70,8 @@ class Stepper_2_Pin:
             self.sm.put(0)
         else:
             delay = int(1000000/speed)
+            if (delay > self.max_delay):
+                delay = self.max_delay
             if self.sm.tx_fifo() < 1:
                 self.sm.put(delay - 31)
 

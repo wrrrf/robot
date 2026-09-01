@@ -1,15 +1,13 @@
 import stepper_driver, vehicle, encoder
 from machine import Pin
-import utime
 from file_to_lines import file_to_lines
+import machine
 
 led = Pin(25, Pin.OUT)
 led.high()
 def main():
     stepper2=stepper_driver.Stepper_2_Pin(2, 3, 0)
     stepper1=stepper_driver.Stepper_2_Pin(0, 1, 1)
-    stepper1.stepper_on(1)
-    stepper2.stepper_on(1)
     try:
         encoder1=encoder.Encoder(6, 7, 4, i2c_id=1, direction=-1)
         encoder2=encoder.Encoder(8, 9, 5)
@@ -22,8 +20,10 @@ def main():
     ev.wait_for_button_press()
     print("starting!")
     ev.start_tracking()
-    ev.set_target(20, 0)
+    ev.set_target(0, 20)
     ev.run_to_target(1)
+    ev.exit()
+    # machine.reset()
 
 if __name__ == "__main__":
     main()

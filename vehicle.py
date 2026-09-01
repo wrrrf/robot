@@ -7,6 +7,7 @@ import rp2
 from machine import Pin
 from encoder import Encoder
 from pid import Pid_Controller as PID
+from stanley_controller import Stanley_Controller as Stanley
 
 YES_STRINGS = ["on", "yes", "true"]
 NO_STRINGS = ["off", "no", "false"]
@@ -27,7 +28,7 @@ class Vehicle:
         self.wheel_diameter = 7.3025
 
         self.steps_per_wheel_rotation *= self.microsteps
-        self.steps_per_cm = self.steps_per_wheel_rotation / (math.pi * self.wheel_diameter) * self.microsteps
+        self.steps_per_cm = self.steps_per_wheel_rotation / (math.pi * self.wheel_diameter)
         self.tracking = False
 
         self.x = 0
@@ -44,6 +45,13 @@ class Vehicle:
         self.button = Pin(button_pin, Pin.IN, Pin.PULL_DOWN)
 
         self.config = {}
+
+        self.target_turn_rate = 0 #in rad/s
+        self.target_speed = 0 # in cm/s
+
+        self.stepper1.steps_per_cm = self.steps_per_cm
+        self.stepper2.steps_per_cm = self.steps_per_cm
+        print(f"steps_per_cm: {self.steps_per_cm}")
 
         try:
             with open("ev.conf") as config_file:
@@ -114,8 +122,8 @@ class Vehicle:
             # print(f'avg_dist: {avg_distance}')
             # print(f'cos stuffs: {math.cos(angle_to_use)}')
 
-            self.x += math.cos(angle_to_use) * avg_distance
-            self.y += math.sin(angle_to_use) * avg_distance
+            self.x += math.sin(angle_to_use) * avg_distance
+            self.y += math.cos(angle_to_use) * avg_distance
             
 
             time_of_current_measurement = utime.ticks_us()
@@ -123,22 +131,57 @@ class Vehicle:
             self.ang_velocity = (angle_new - self.angle)/time_between_measurements
             self.velocity = avg_distance/time_between_measurements
             time_of_last_measurement = time_of_current_measurement
-            self.angle = angle_new
+            self.angle = -angle_new % (2 * math.pi)
+            if (self.angle > math.pi):
+                self.angle = -(math.pi - self.angle % (math.pi))
+
+    # def set_speed(self, speed): #in cm/s
+    #     print(f"speed: {speed}")
+    #     self.stepper1.set_speed(speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
+    #     self.stepper2.set_speed(speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
+    #     self.target_speed = speed
 
     def set_speed(self, speed): #in cm/s
-        steps_s = speed * self.steps_per_cm
-        self.stepper1.set_speed(steps_s)
-        self.stepper2.set_speed(steps_s)
+        print(f"speed: {speed}")
+        self.stepper1.set_speed(speed)
+        self.stepper2.set_speed(speed)
+        self.target_speed = speed
+
+    def set_turn(self, turn_rate):
+        self.target_turn_rate = turn_rate
+        self.stepper1.set_speed(self.target_speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
+        print(f"turn_diff_stepper_1: {self.distance_between_wheels/2 * self.target_turn_rate/2}")
+        self.stepper2.set_speed(self.target_speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
 
     def set_target(self, x, y):
         self.target_x = x
         self.target_y = y
 
     def get_desired_distance(self, time, distance, o_factor, max_time):
+        if time > max_time:
+            time = max_time
         return -(1/3) * o_factor * time ** 3 + (1/2) * o_factor * max_time * time ** 2
 
+    def get_crosstrack_error(self, x1, y1, x2, y2, posx, posy, distance_since_start):
+        if (x1 - x2 == 0):
+            # print(f"crosstrack: {x1 - posx}")
+            return x1 - posx
+        slope = (y1 - y2)/(x1 - x2)
+        error = (slope*posx - posy + (-slope * x1 + y1))/math.sqrt(slope ** 2 + 1)
+        # print(f"crosstrack: {error}")
+        return error
+
+    def get_heading_error(self, x1, y1, x2, y2):
+        desired_angle = math.atan2((y2-y1), (x2-x1)) - math.pi / 2
+        # print(f"x1, y1, x2, y2: {x1, y1, x2, y2}")
+        # print(f"desired_angle: {desired_angle}")
+        return desired_angle - self.angle
+
     def run_to_target(self, time):
+        self.stepper1.stepper_on(1)
+        self.stepper2.stepper_on(1)
         pid_controller = PID(1, 0, 0, 100, -100);
+        stanley_controller = Stanley(1)
         distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
         o_factor = 6 * distance / time ** 3
         start_time = utime.ticks_us()
@@ -147,25 +190,40 @@ class Vehicle:
         start_x = self.x
         start_y = self.y
         distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
-        count = 0
+        max_speed = -1
         while (utime.ticks_diff(end_time, current_time) >= 0):
             target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time)
             error = target_distance - distance_since_start
             pid_controller.update_vals(error)
             speed = pid_controller.get_value()
+            heading_error = self.get_heading_error(start_x, start_y, self.target_x, self.target_y)
+            crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
+            turn = stanley_controller.get_value(heading_error, crosstrack_error, self.target_speed)
+            if(speed > max_speed):
+                max_speed = speed
             self.set_speed(speed)
-            if(int(current_time % 200000 == 0) or speed < 0):
-                print(f"target: {target_distance}")
-                print(f"distance_since_start: {distance_since_start}")
-                print(f"speed: {speed}")
-                print(f"error: {error}")
-                print(f"x, y: {self.x, self.y}")
-                count += 1
+            # self.set_turn(turn)
+            # self.set_speed(19.95578)
+            print(f"turn: {turn}")
+            print(f"current_angle: {self.angle}")
+            print(f"heading_error: {heading_error}")
+            print(f"crosstrack: {crosstrack_error}")
+            # print(f"speed: {speed}")
+            print(f"time: {utime.ticks_diff(utime.ticks_us(), start_time)/1000000}")
+            print(f"x, y: {self.x, self.y}")
             distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
             utime.sleep_ms(10)
         
+        print(f"ended at: {self.x, self.y}")
+        print(f"max recorded speed: {max_speed}")
         self.set_speed(0)
+        self.set_turn(0)
+
+    def exit(self):
+        self.stepper1.stepper_on(0)
+        self.stepper2.stepper_on(0)
+        self.stop_tracking()
 
         
             

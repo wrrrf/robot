@@ -55,22 +55,7 @@ class Vehicle:
 
         self.run_allowance = 0.25
 
-        try:
-            with open("ev.conf") as config_file:
-                for line in config_file.readlines():
-                    if line.strip()[0] == "#":
-                        pass
-                    trimmed_line = line.split("#")[0]
-                    if (len(trimmed_line) != 0):
-                        key, value = trimmed_line.strip().split(":")
-                        if (self.config.get(key) != None):
-                            print(f'warning: {key} already exists\nvalue overriden: ({key}: {self.config.get(key)} -> {key}: {value})')
-                        self.config[key] = value
-        except OSError as e:
-            if e == uerrno.ENOENT:
-                print("warning: no config file found!")
-            else:
-                pint("warning: unexpected error while parsing config")
+        self.nums = []
 
     def wait_for_button_press(self):
         try:
@@ -115,7 +100,7 @@ class Vehicle:
             e1_counter = e1
             e2_counter = e2
 
-            angle_new = (e1-e2)/ self.distance_between_encoders * float(self.config.get("encoder_rotation_offset"))
+            angle_new = (e1-e2)/ self.distance_between_encoders * float(1)
             angle_to_use = (angle + angle_new) / 2
             angle = angle_new
 
@@ -138,7 +123,7 @@ class Vehicle:
                 self.angle = -(math.pi - self.angle % (math.pi))
 
     def set_speed(self, speed): #in cm/s
-        print(f"speed: {speed}")
+        # print(f"speed: {speed}")
         self.stepper1.set_speed(speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
         self.stepper2.set_speed(speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
         self.target_speed = speed
@@ -152,7 +137,7 @@ class Vehicle:
     def set_turn(self, turn_rate):
         self.target_turn_rate = turn_rate
         self.stepper1.set_speed(self.target_speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
-        print(f"turn_diff_stepper_1: {self.distance_between_wheels/2 * self.target_turn_rate/2}")
+        # print(f"turn_diff_stepper_1: {self.distance_between_wheels/2 * self.target_turn_rate/2}")
         self.stepper2.set_speed(self.target_speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
 
     def set_target(self, x, y):
@@ -182,7 +167,7 @@ class Vehicle:
     def run_to_target(self, time):
         self.stepper1.stepper_on(1)
         self.stepper2.stepper_on(1)
-        pid_controller = PID(3, 0.2, 0.05, 100, -100);
+        pid_controller = PID(3, 0.015, 0.1, 50, -50);
         stanley_controller = Stanley(1)
         distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
         o_factor = 6 * distance / time ** 3
@@ -202,20 +187,13 @@ class Vehicle:
             heading_error = self.get_heading_error(start_x, start_y, self.target_x, self.target_y)
             crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
             turn = stanley_controller.get_value(heading_error, crosstrack_error, self.target_speed)
-            print(f"type_speed: {type(speed)}")
             self.set_speed(speed)
             self.set_turn(turn)
-            print(f"turn: {turn}")
-            print(f"current_angle: {self.angle}")
-            print(f"heading_error: {heading_error}")
-            print(f"crosstrack: {crosstrack_error}")
-            # print(f"speed: {speed}")
-            print(f"time: {utime.ticks_diff(utime.ticks_us(), start_time)/1000000}")
-            print(f"x, y: {self.x, self.y}")
+            etime = utime.ticks_diff(utime.ticks_us(), start_time)/1000000
             distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
             utime.sleep_ms(10)
-            count += 1
+            self.nums.append((-error, etime, distance_since_start))
         
         print(f"ended at: {self.x, self.y}")
         self.set_speed(0)
@@ -225,6 +203,10 @@ class Vehicle:
         self.stepper1.stepper_on(0)
         self.stepper2.stepper_on(0)
         self.stop_tracking()
+        with open("log.txt", "w") as f:
+            for val in self.nums:
+                f.write(f"{val[0]},{val[1]},{val[2]}\n")
+            f.write(f"#ended at x: {self.x} y: {self.y}")
 
         
             

@@ -17,12 +17,13 @@ def main():
         print("WARNING, ENCODERS FAILED TO INITIALIZE")
     ev = vehicle.Vehicle(stepper1, stepper2, encoder1, encoder2, microsteps = 8)
     print("waiting for button press . . .")
-    ev.wait_for_button_press()
-    print("starting!")
-    ev.start_tracking()
-    ev.set_target(0, 20)
-    ev.run_to_target(1)
-    ev.exit()
+    button_status=ev.wait_for_button_press()
+    if(button_status == 0):
+        print("starting!")
+        ev.start_tracking()
+        ev.set_target(0, 200)
+        ev.run_to_target(3)
+        ev.exit()
     # machine.reset()
 
 if __name__ == "__main__":

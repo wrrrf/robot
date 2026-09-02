@@ -8,6 +8,8 @@ from machine import Pin
 from encoder import Encoder
 from pid import Pid_Controller as PID
 from stanley_controller import Stanley_Controller as Stanley
+import machine
+import random
 
 YES_STRINGS = ["on", "yes", "true"]
 NO_STRINGS = ["off", "no", "false"]
@@ -63,8 +65,9 @@ class Vehicle:
             while not button_pressed:
                 if self.button.value() == 1:
                     button_pressed = True
+            return 0
         except KeyboardInterrupt:
-            pass
+            return -1
 
     def start_tracking(self):
         self.x = 0
@@ -193,7 +196,7 @@ class Vehicle:
             distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
             utime.sleep_ms(10)
-            self.nums.append((-error, etime, distance_since_start))
+            self.nums.append((-error, etime, distance_since_start, target_distance))
         
         print(f"ended at: {self.x, self.y}")
         self.set_speed(0)
@@ -203,11 +206,11 @@ class Vehicle:
         self.stepper1.stepper_on(0)
         self.stepper2.stepper_on(0)
         self.stop_tracking()
-        with open("log.txt", "w") as f:
+        
+        with open(f"log.txt", "w") as f:
             for val in self.nums:
-                f.write(f"{val[0]},{val[1]},{val[2]}\n")
+                f.write(f"{val[0]},{val[1]},{val[2]}, {val[3]}\n")
             f.write(f"#ended at x: {self.x} y: {self.y}")
-
         
             
 

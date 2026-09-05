@@ -11,24 +11,32 @@ fig, ax = plt.subplots()             # Create a figure containing a single Axes.
 
 os.system("mpremote cp :log.txt log.txt")
 
-x = []
-y = []
-y2 = []
-y3 = []
+data = {}
 
 with open("log.txt") as f:
     for line in f.readlines():
         if (line[0] != "#"):
-            data = line.replace("\n", "").split(",")
-            x.append(float(data[1]))
-            y.append(float(data[0]))
-            y2.append(float(data[2]))
-            y3.append(float(data[3]))
+            line = line.replace("\n", "")[:-2].split(", ")
+            for pair in line:
+                pair = pair.split(":")
+                key = pair[0]
+                value = pair[1]
+                if (key in data):
+                    data[key].append(float(value))
+                else:
+                    data[key] = [float(value)]
+                
 
 
-ax.plot(x, y, label="error")  # Plot some data on the Axes.
-ax.plot(x, y2, label = "position")
-ax.plot(x, y3, label = "desired position")
+# ax.plot(data["time"], data["error"], label="error")  # Plot some data on the Axes.
+# ax.plot(data["time"], data["distance_since_start"], label = "distance_since_start")
+# ax.plot(data["time"], data["target_distance"], label = "target_distance")
+ax.plot(data["x"], data["y"], label = "position")
+ax.plot(data["time"], data["crosstrack_error"], label = "crosstrack_error")
+# ax.plot(data["time"], data["steering_strength"], label = "steering_strength")
+# ax.plot(data["time"], data["heading_error"], label = "heading_error")
+# ax.plot(data["time"], data["target_heading"], label = "target_heading")
+# ax.plot(data["time"], data["angle"], label = "angle")
 ax.axhline(y=0, color='black')
 
 labelLines(plt.gca().get_lines(), align=True, color='black')

@@ -55,7 +55,7 @@ class Vehicle:
         self.stepper2.steps_per_cm = self.steps_per_cm
         print(f"steps_per_cm: {self.steps_per_cm}")
 
-        self.run_allowance = 0.25
+        self.run_allowance = 0.0
 
         self.nums = []
 
@@ -121,14 +121,16 @@ class Vehicle:
             self.ang_velocity = (angle_new - self.angle)/time_between_measurements
             self.velocity = avg_distance/time_between_measurements
             time_of_last_measurement = time_of_current_measurement
-            self.angle = -angle_new % (2 * math.pi)
-            if (self.angle > math.pi):
-                self.angle = -(math.pi - self.angle % (math.pi))
+            ang = -angle_new % (2 * math.pi)
+            if (ang > math.pi):
+                self.angle = -(math.pi - ang % (math.pi))
+            else:
+                self.angle = ang
 
     def set_speed(self, speed): #in cm/s
         # print(f"speed: {speed}")
-        self.stepper1.set_speed(speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
-        self.stepper2.set_speed(speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
+        self.stepper1.set_speed(speed - self.distance_between_wheels * self.target_turn_rate/2)
+        self.stepper2.set_speed(speed + self.distance_between_wheels * self.target_turn_rate/2)
         self.target_speed = speed
 
     # def set_speed(self, speed): #in cm/s
@@ -139,9 +141,9 @@ class Vehicle:
 
     def set_turn(self, turn_rate):
         self.target_turn_rate = turn_rate
-        self.stepper1.set_speed(self.target_speed - self.distance_between_wheels/2 * self.target_turn_rate/2)
+        self.stepper1.set_speed(self.target_speed - self.distance_between_wheels * self.target_turn_rate/2)
         # print(f"turn_diff_stepper_1: {self.distance_between_wheels/2 * self.target_turn_rate/2}")
-        self.stepper2.set_speed(self.target_speed + self.distance_between_wheels/2 * self.target_turn_rate/2)
+        self.stepper2.set_speed(self.target_speed + self.distance_between_wheels * self.target_turn_rate/2)
 
     def set_target(self, x, y):
         self.target_x = x
@@ -161,17 +163,17 @@ class Vehicle:
         # print(f"crosstrack: {error}")
         return error
 
-    def get_heading_error(self, x1, y1, x2, y2):
-        desired_angle = math.atan2((y2-y1), (x2-x1)) - math.pi / 2
+    def get_heading_error(self, target_heading):
         # print(f"x1, y1, x2, y2: {x1, y1, x2, y2}")
         # print(f"desired_angle: {desired_angle}")
-        return desired_angle - self.angle
+        return -(target_heading - self.angle)
 
     def run_to_target(self, time):
         self.stepper1.stepper_on(1)
         self.stepper2.stepper_on(1)
         pid_controller = PID(3, 0.015, 0.1, 50, -50);
-        stanley_controller = Stanley(1)
+        stanley_controller = Stanley(2)
+        heading_pid_controller = PID(2, 0.1, 0.03, math.pi, -math.pi)
         distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
         o_factor = 6 * distance / time ** 3
         start_time = utime.ticks_us()
@@ -182,21 +184,37 @@ class Vehicle:
         distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
         max_speed = -1
         count = 0
+        target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2
         while (utime.ticks_diff(utime.ticks_add(end_time, int(self.run_allowance * 1000000)), current_time) >= 0):
             target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time)
             error = target_distance - distance_since_start
             pid_controller.update_vals(error)
             speed = pid_controller.get_value()
-            heading_error = self.get_heading_error(start_x, start_y, self.target_x, self.target_y)
+            heading_error = self.get_heading_error(target_heading_stanley)
             crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
-            turn = stanley_controller.get_value(heading_error, crosstrack_error, self.target_speed)
+            target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error, self.target_speed)
+            heading_pid_controller.update_vals(target_heading)
+            turn = heading_pid_controller.get_value()
             self.set_speed(speed)
             self.set_turn(turn)
             etime = utime.ticks_diff(utime.ticks_us(), start_time)/1000000
             distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
             utime.sleep_ms(10)
-            self.nums.append((-error, etime, distance_since_start, target_distance))
+            self.nums.append({
+                "time": etime,
+                "error": -error,
+                "distance_since_start": distance_since_start, 
+                "target_distance": target_distance,
+                "x": self.x,
+                "y": self.y,
+                "angle": self.angle,
+                "crosstrack_error": crosstrack_error,
+                "heading_error_stanley": heading_error,
+                "heading_error": target_heading - self.angle,
+                "target_heading": target_heading,
+                "steering_strength": turn
+                })
         
         print(f"ended at: {self.x, self.y}")
         self.set_speed(0)
@@ -209,7 +227,9 @@ class Vehicle:
         
         with open(f"log.txt", "w") as f:
             for val in self.nums:
-                f.write(f"{val[0]},{val[1]},{val[2]}, {val[3]}\n")
+                for key in val:
+                    f.write(f"{key}:{val[key]}, ")
+                f.write("\n")
             f.write(f"#ended at x: {self.x} y: {self.y}")
         
             

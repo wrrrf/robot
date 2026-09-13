@@ -1,4 +1,3 @@
-from stepper_driver import Stepper_2_Pin
 import time
 import utime
 import math
@@ -16,21 +15,19 @@ NO_STRINGS = ["off", "no", "false"]
 config_name = "ev.conf"
 
 class Vehicle:
-    def __init__(self, stepper1, stepper2, encoder1, encoder2, button_pin = 22, microsteps = 8, use_encoders = True):
+    def __init__(self, motor1, motor2, encoder1, encoder2, button_pin = 22, microsteps = 8, use_encoders = True):
 
         self.microsteps = microsteps
-        self.stepper1 = stepper1
-        self.stepper2 = stepper2
+        self.motor1 = motor1
+        self.motor2 = motor2
         self.encoder1 = encoder1
         self.encoder2 = encoder2
 
         self.distance_between_wheels = 15.5
         self.distance_between_encoders = 20
-        self.steps_per_wheel_rotation = 200
         self.wheel_diameter = 7.3025
 
-        self.steps_per_wheel_rotation *= self.microsteps
-        self.steps_per_cm = self.steps_per_wheel_rotation / (math.pi * self.wheel_diameter)
+        self.radians_per_cm = 2 * math.pi/(self.wheel_diameter * math.pi)
         self.tracking = False
 
         self.x = 0
@@ -50,10 +47,6 @@ class Vehicle:
 
         self.target_turn_rate = 0 #in rad/s
         self.target_speed = 0 # in cm/s
-
-        self.stepper1.steps_per_cm = self.steps_per_cm
-        self.stepper2.steps_per_cm = self.steps_per_cm
-        print(f"steps_per_cm: {self.steps_per_cm}")
 
         self.run_allowance = 0.0
 
@@ -129,21 +122,21 @@ class Vehicle:
 
     def set_speed(self, speed): #in cm/s
         # print(f"speed: {speed}")
-        self.stepper1.set_speed(speed - self.distance_between_wheels * self.target_turn_rate/2)
-        self.stepper2.set_speed(speed + self.distance_between_wheels * self.target_turn_rate/2)
+        self.motor1.set_speed(speed - self.distance_between_wheels * self.target_turn_rate/2)
+        self.motor2.set_speed(speed + self.distance_between_wheels * self.target_turn_rate/2)
         self.target_speed = speed
 
     # def set_speed(self, speed): #in cm/s
     #     print(f"speed: {speed}")
-    #     self.stepper1.set_speed(speed)
-    #     self.stepper2.set_speed(speed)
+    #     self.motor1.set_speed(speed)
+    #     self.motor2.set_speed(speed)
     #     self.target_speed = speed
 
     def set_turn(self, turn_rate):
         self.target_turn_rate = turn_rate
-        self.stepper1.set_speed(self.target_speed - self.distance_between_wheels * self.target_turn_rate/2)
-        # print(f"turn_diff_stepper_1: {self.distance_between_wheels/2 * self.target_turn_rate/2}")
-        self.stepper2.set_speed(self.target_speed + self.distance_between_wheels * self.target_turn_rate/2)
+        self.motor1.set_speed(self.target_speed - self.distance_between_wheels * self.target_turn_rate/2)
+        # print(f"turn_diff_motor_1: {self.distance_between_wheels/2 * self.target_turn_rate/2}")
+        self.motor2.set_speed(self.target_speed + self.distance_between_wheels * self.target_turn_rate/2)
 
     def set_target(self, x, y):
         self.target_x = x
@@ -169,8 +162,6 @@ class Vehicle:
         return -(target_heading - self.angle)
 
     def run_to_target(self, time):
-        self.stepper1.stepper_on(1)
-        self.stepper2.stepper_on(1)
         pid_controller = PID(3, 0.015, 0.1, 50, -50);
         stanley_controller = Stanley(2)
         heading_pid_controller = PID(2, 0.1, 0.03, math.pi, -math.pi)
@@ -221,8 +212,6 @@ class Vehicle:
         self.set_turn(0)
 
     def exit(self):
-        self.stepper1.stepper_on(0)
-        self.stepper2.stepper_on(0)
         self.stop_tracking()
         
         with open(f"log.txt", "w") as f:

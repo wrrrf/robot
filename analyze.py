@@ -31,12 +31,15 @@ with open("log.txt") as f:
 # ax.plot(data["time"], data["error"], label="error")  # Plot some data on the Axes.
 # ax.plot(data["time"], data["distance_since_start"], label = "distance_since_start")
 # ax.plot(data["time"], data["target_distance"], label = "target_distance")
-ax.plot(data["x"], data["y"], label = "position")
-ax.plot(data["time"], data["crosstrack_error"], label = "crosstrack_error")
+# ax.plot(data["x"], data["y"], label = "position")
+# ax.plot(data["time"], data["crosstrack_error"], label = "crosstrack_error")
 # ax.plot(data["time"], data["steering_strength"], label = "steering_strength")
 # ax.plot(data["time"], data["heading_error"], label = "heading_error")
 # ax.plot(data["time"], data["target_heading"], label = "target_heading")
 # ax.plot(data["time"], data["angle"], label = "angle")
+ax.plot(data["time"], data["speed"], label = "speed")
+ax.plot(data["time"], data["target_speed"], label = "target_speed")
+
 ax.axhline(y=0, color='black')
 
 labelLines(plt.gca().get_lines(), align=True, color='black')

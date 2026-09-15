@@ -1,7 +1,7 @@
 import motor_driver
 import utime
 
-a = motor_driver.encoder_motor(3, 2, 0, 1, reverse=True)
+a = motor_driver.encoder_motor(10, 11, 0, 1, reverse=False)
 
 a.stop()
 

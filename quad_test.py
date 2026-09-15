@@ -1,15 +1,11 @@
 import time
-from rotary_irq_rp2 import RotaryIRQ
+from yaqe import QuadratureEncoder
 
-r = RotaryIRQ(pin_num_clk=3, 
-              pin_num_dt=2, )
+r = QuadratureEncoder(0, 10)
               
-val_old = r.value()
+val_old = r.get_count()
 while True:
-    val_new = r.value()
-    
-    if val_old != val_new:
-        val_old = val_new
-        print('result =', val_new)
+    val_new = r.get_count()
+    print('result =', val_new)
         
     time.sleep_ms(50)

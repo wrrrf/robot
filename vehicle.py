@@ -14,6 +14,9 @@ YES_STRINGS = ["on", "yes", "true"]
 NO_STRINGS = ["off", "no", "false"]
 config_name = "ev.conf"
 
+def get_magnitude(x, y):
+    return math.sqrt(x ** 2 + y ** 2)
+
 class Vehicle:
     def __init__(self, motor1, motor2, encoder1, encoder2, button_pin = 22, microsteps = 8, use_encoders = True):
 
@@ -122,6 +125,7 @@ class Vehicle:
 
     def set_speed(self, speed): #in cm/s
         # print(f"speed: {speed}")
+        speed = speed * self.radians_per_cm
         self.motor1.set_speed(speed - self.distance_between_wheels * self.target_turn_rate/2)
         self.motor2.set_speed(speed + self.distance_between_wheels * self.target_turn_rate/2)
         self.target_speed = speed
@@ -142,10 +146,10 @@ class Vehicle:
         self.target_x = x
         self.target_y = y
 
-    def get_desired_distance(self, time, distance, o_factor, max_time):
+    def get_desired_distance(self, time, distance, o_factor, max_time, direction = 1):
         if time > max_time:
             time = max_time
-        return -(1/3) * o_factor * time ** 3 + (1/2) * o_factor * max_time * time ** 2
+        return (-(1/3) * o_factor * time ** 3 + (1/2) * o_factor * max_time * time ** 2) * direction
 
     def get_crosstrack_error(self, x1, y1, x2, y2, posx, posy, distance_since_start):
         if (x1 - x2 == 0):
@@ -162,9 +166,21 @@ class Vehicle:
         return -(target_heading - self.angle)
 
     def run_to_target(self, time):
-        pid_controller = PID(3, 0.015, 0.1, 50, -50);
-        stanley_controller = Stanley(2)
-        heading_pid_controller = PID(2, 0.1, 0.03, math.pi, -math.pi)
+
+        target_vector = (self.target_x - self.x, self.target_y - self.y)
+        normal_vector = (math.cos(self.angle + math.pi/2), math.sin(self.angle + math.pi/2))
+        angle_diff = (target_vector[0] * normal_vector[0] + target_vector[1] * normal_vector[1])/(get_magnitude(target_vector[0], target_vector[1]) * get_magnitude(normal_vector[0], normal_vector[1]))
+        angle_diff = math.acos(angle_diff)
+        # print(angle_diff)
+        if (angle_diff < math.pi/2):
+            direction = 1
+        else:
+            direction = -1
+        # print(direction)
+
+        pid_controller = PID(2, 0.6, 0.12, 50, -50);
+        stanley_controller = Stanley(0)
+        heading_pid_controller = PID(0.3, 0.0, 0.0, math.pi, -math.pi)
         distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
         o_factor = 6 * distance / time ** 3
         start_time = utime.ticks_us()
@@ -175,9 +191,9 @@ class Vehicle:
         distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
         max_speed = -1
         count = 0
-        target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2
+        target_heading_stanley = direction * math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2 
         while (utime.ticks_diff(utime.ticks_add(end_time, int(self.run_allowance * 1000000)), current_time) >= 0):
-            target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time)
+            target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time, direction)
             error = target_distance - distance_since_start
             pid_controller.update_vals(error)
             speed = pid_controller.get_value()
@@ -188,10 +204,13 @@ class Vehicle:
             turn = heading_pid_controller.get_value()
             self.set_speed(speed)
             self.set_turn(turn)
+            self.motor1.update()
+            self.motor2.update()
             etime = utime.ticks_diff(utime.ticks_us(), start_time)/1000000
             distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
             utime.sleep_ms(10)
+            count += 1
             self.nums.append({
                 "time": etime,
                 "error": -error,
@@ -204,12 +223,22 @@ class Vehicle:
                 "heading_error_stanley": heading_error,
                 "heading_error": target_heading - self.angle,
                 "target_heading": target_heading,
-                "steering_strength": turn
+                "steering_strength": turn,
+                "motor1_target_speed": self.motor1.target_speed,
+                "motor2_target_speed": self.motor2.target_speed,
+                "motor1_speed": self.motor1.speed,
+                "motor2_speed": self.motor2.speed,
+                "motor1_count": self.motor1.current_pos,
+                "motor2_count": self.motor2.current_pos,
+                "motor1_duty": self.motor1.duty,
+                "motor2_duty": self.motor2.duty
                 })
         
-        print(f"ended at: {self.x, self.y}")
+        print(f"ended at: {self.x, self.y}\nafter {count} loops")
         self.set_speed(0)
         self.set_turn(0)
+        self.motor1.stop()
+        self.motor2.stop()
 
     def exit(self):
         self.stop_tracking()

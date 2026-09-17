@@ -1,5 +1,0 @@
-time 12
-set encoders on
-m 10
-r 180
-m 10

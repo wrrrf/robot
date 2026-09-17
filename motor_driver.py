@@ -3,6 +3,7 @@ from yaqe import QuadratureEncoder
 import utime
 import math
 from pid import Pid_Controller as PID
+from filters import Alpha_Beta
 
 class encoder_motor:
     def __init__(self, encoder_a, encoder_b, motor_a, motor_b, reverse = False, cpr = 200, sm_id = 0):
@@ -19,6 +20,10 @@ class encoder_motor:
         self.current_pos = 0
         self.duty = 0
 
+        self.raw_speed = 0
+
+        self.ab_filter = Alpha_Beta(0.5, 0.1)
+
     def update_speed(self):
         self.current_pos = self.encoder.get_count()
         current_time = utime.ticks_us()
@@ -27,7 +32,9 @@ class encoder_motor:
         self.encoder_last_pos = self.current_pos
         self.time_of_last_measurement = current_time
         # print(f"speed: {speed}")
-        self.speed = speed
+        self.speed = self.ab_filter.apply_filter(speed)
+        self.raw_speed = speed
+        # print(self.speed, self.raw_speed)
         self.count += 1
 
     def get_speed(self):

@@ -51,7 +51,7 @@ class Vehicle:
         self.target_turn_rate = 0 #in rad/s
         self.target_speed = 0 # in cm/s
 
-        self.run_allowance = 0.0
+        self.run_allowance = 0.1
 
         self.nums = []
 
@@ -178,9 +178,9 @@ class Vehicle:
             direction = -1
         # print(direction)
 
-        pid_controller = PID(2, 0.6, 0.12, 50, -50);
+        pid_controller = PID(3, 0.6, 0.12, 50, -50);
         stanley_controller = Stanley(0)
-        heading_pid_controller = PID(0.3, 0.0, 0.0, math.pi, -math.pi)
+        heading_pid_controller = PID(0, 0.0, 0.0, math.pi, -math.pi)
         distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
         o_factor = 6 * distance / time ** 3
         start_time = utime.ticks_us()
@@ -191,7 +191,7 @@ class Vehicle:
         distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
         max_speed = -1
         count = 0
-        target_heading_stanley = direction * math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2 
+        target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2 
         while (utime.ticks_diff(utime.ticks_add(end_time, int(self.run_allowance * 1000000)), current_time) >= 0):
             target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time, direction)
             error = target_distance - distance_since_start
@@ -199,7 +199,7 @@ class Vehicle:
             speed = pid_controller.get_value()
             heading_error = self.get_heading_error(target_heading_stanley)
             crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
-            target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error, self.target_speed)
+            target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error * direction, self.target_speed)
             heading_pid_controller.update_vals(target_heading)
             turn = heading_pid_controller.get_value()
             self.set_speed(speed)
@@ -207,7 +207,7 @@ class Vehicle:
             self.motor1.update()
             self.motor2.update()
             etime = utime.ticks_diff(utime.ticks_us(), start_time)/1000000
-            distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
+            distance_since_start = direction * math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
             utime.sleep_ms(10)
             count += 1
@@ -228,6 +228,8 @@ class Vehicle:
                 "motor2_target_speed": self.motor2.target_speed,
                 "motor1_speed": self.motor1.speed,
                 "motor2_speed": self.motor2.speed,
+                "motor1_raw": self.motor1.raw_speed,
+                "motor2_raw": self.motor2.raw_speed,
                 "motor1_count": self.motor1.current_pos,
                 "motor2_count": self.motor2.current_pos,
                 "motor1_duty": self.motor1.duty,

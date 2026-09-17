@@ -23,16 +23,16 @@ def main():
     if(button_status == 0):
         print("starting!")
         ev.start_tracking()
-        ev.set_target(0, -100)
-        ev.run_to_target(1)
+        ev.set_target(0, -120)
+        ev.run_to_target(1.5)
         ev.exit()
-    #     ev.motor1.motor_b.duty_u16(65535)
-    #     ev.motor2.motor_b.duty_u16(65535)
-    #     start_time = utime.ticks_ms()
-    #     while(utime.ticks_diff(utime.ticks_ms(), start_time) < 2000):
-    #         pass
-    #     ev.motor1.stop()
-    #     ev.motor2.stop()
+        # ev.motor1.motor_b.duty_u16(65535)
+        # ev.motor2.motor_b.duty_u16(65535)
+        # start_time = utime.ticks_ms()
+        # while(utime.ticks_diff(utime.ticks_ms(), start_time) < 1000):
+        #     pass
+        # ev.motor1.stop()
+        # ev.motor2.stop()
     #     # ev.motor1.motor_b.duty_u16(65535)
     #     # ev.motor2.motor_b.duty_u16(65535)
     #     # start_time = utime.ticks_ms()

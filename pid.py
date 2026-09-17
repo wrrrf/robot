@@ -11,12 +11,12 @@ class Pid_Controller:
         self.d_gain = d_gain
         self.previous_error = 0
         self.previous_time = -1
-        self.i_max = actuator_max
-        self.i_min = actuator_min
+        self.act_max = actuator_max
+        self.act_min = actuator_min
 
     def limit_intergrator(self, min, max):
-        self.i_min = min
-        self.i_max = max
+        self.act_min = min
+        self.act_max = max
 
     @micropython.native
     def reset_controller(self):
@@ -28,11 +28,13 @@ class Pid_Controller:
     @micropython.native
     def update_vals(self, error) :
         self.p = error
+        prev_i = self.i
         self.i += error
-        if (self.i > self.i_max):
-            self.i = self.i_max
-        elif (self.i < self.i_min):
-            self.i = self.i_min
+        predicted_val = self.i * self.i_gain + self.p * self.p_gain + self.d * self.d_gain
+        if (predicted_val > self.act_max):
+            self.i = prev_i
+        elif (predicted_val < self.act_min):
+            self.i = prev_i
         if (self.previous_time < 0):
             self.d = 0
         else:

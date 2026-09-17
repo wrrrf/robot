@@ -15,7 +15,7 @@ class encoder_motor:
         self.radians_per_tick = 2*math.pi/cpr
         self.target_speed = 0
         self.speed = 0
-        self.pid = PID(10000, 750, 10, 10000, -10000)
+        self.pid = PID(10000, 750, 10, 65536, -65535)
         self.count = 0
         self.current_pos = 0
         self.duty = 0
@@ -50,7 +50,7 @@ class encoder_motor:
             duty_cycle = 65535
         elif (duty_cycle < -65535):
             duty_cycle = -65535
-        print(f"duty cycle: {duty_cycle}")
+        # print(f"duty cycle: {duty_cycle}")
         self.duty = duty_cycle
         if (duty_cycle > 0):
             self.motor_b.duty_u16(0)

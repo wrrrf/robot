@@ -23,24 +23,23 @@ def main():
     if(button_status == 0):
         print("starting!")
         ev.start_tracking()
-        ev.set_target(0, -120)
-        ev.run_to_target(1.5)
+        ev.set_target(0, 300)
+        ev.run_to_target(3.33)
+        ev.set_target(0, 0)
+        ev.run_to_target(3.33)
         ev.exit()
-        # ev.motor1.motor_b.duty_u16(65535)
-        # ev.motor2.motor_b.duty_u16(65535)
-        # start_time = utime.ticks_ms()
-        # while(utime.ticks_diff(utime.ticks_ms(), start_time) < 1000):
-        #     pass
+        # ev.set_speed(100)
+        # ev.set_turn(1)
+        # ev.motor1.update()
+        # ev.motor2.update()
+        # for i in range(100):
+        #     ev.motor1.update()
+        #     ev.motor2.update()
+        #     utime.sleep_ms(20)
         # ev.motor1.stop()
         # ev.motor2.stop()
-    #     # ev.motor1.motor_b.duty_u16(65535)
-    #     # ev.motor2.motor_b.duty_u16(65535)
-    #     # start_time = utime.ticks_ms()
-    #     # while(utime.ticks_diff(utime.ticks_ms(), start_time) < 500):
-    #     #     pass
-    #     # ev.motor1.stop()
-    #     # ev.motor2.stop()
-    # # machine.reset()
+        # ev.exit()
+    # machine.reset()
 
 if __name__ == "__main__":
     main()

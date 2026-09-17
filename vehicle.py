@@ -55,12 +55,15 @@ class Vehicle:
 
         self.nums = []
 
+        self.button_press_time = 0
+
     def wait_for_button_press(self):
         try:
             button_pressed = False
             while not button_pressed:
                 if self.button.value() == 1:
                     button_pressed = True
+                    self.button_press_time = utime.ticks_us()
             return 0
         except KeyboardInterrupt:
             return -1
@@ -126,8 +129,9 @@ class Vehicle:
     def set_speed(self, speed): #in cm/s
         # print(f"speed: {speed}")
         speed = speed * self.radians_per_cm
-        self.motor1.set_speed(speed - self.distance_between_wheels * self.target_turn_rate/2)
-        self.motor2.set_speed(speed + self.distance_between_wheels * self.target_turn_rate/2)
+        turn_diff = self.distance_between_wheels * self.target_turn_rate/2 * self.radians_per_cm
+        self.motor1.set_speed(speed - turn_diff)
+        self.motor2.set_speed(speed + turn_diff)
         self.target_speed = speed
 
     # def set_speed(self, speed): #in cm/s
@@ -138,9 +142,10 @@ class Vehicle:
 
     def set_turn(self, turn_rate):
         self.target_turn_rate = turn_rate
-        self.motor1.set_speed(self.target_speed - self.distance_between_wheels * self.target_turn_rate/2)
+        turn_diff = self.distance_between_wheels * self.target_turn_rate/2 * self.radians_per_cm
+        self.motor1.set_speed(self.target_speed - turn_diff)
         # print(f"turn_diff_motor_1: {self.distance_between_wheels/2 * self.target_turn_rate/2}")
-        self.motor2.set_speed(self.target_speed + self.distance_between_wheels * self.target_turn_rate/2)
+        self.motor2.set_speed(self.target_speed + turn_diff)
 
     def set_target(self, x, y):
         self.target_x = x
@@ -178,9 +183,10 @@ class Vehicle:
             direction = -1
         # print(direction)
 
-        pid_controller = PID(3, 0.6, 0.12, 50, -50);
+        pid_controller = PID(4, 0.01, 0.006, 450, -450);
+        # stanley_controller = Stanley(3)
         stanley_controller = Stanley(0)
-        heading_pid_controller = PID(0, 0.0, 0.0, math.pi, -math.pi)
+        heading_pid_controller = PID(3, 0.05, 0.04, math.pi, -math.pi)
         distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
         o_factor = 6 * distance / time ** 3
         start_time = utime.ticks_us()
@@ -191,7 +197,9 @@ class Vehicle:
         distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
         max_speed = -1
         count = 0
-        target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2 
+        target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2
+        if (direction == -1):
+            target_heading_stanley = (target_heading_stanley - math.pi) % math.pi
         while (utime.ticks_diff(utime.ticks_add(end_time, int(self.run_allowance * 1000000)), current_time) >= 0):
             target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time, direction)
             error = target_distance - distance_since_start
@@ -206,14 +214,14 @@ class Vehicle:
             self.set_turn(turn)
             self.motor1.update()
             self.motor2.update()
-            etime = utime.ticks_diff(utime.ticks_us(), start_time)/1000000
+            etime = utime.ticks_diff(utime.ticks_us(), self.button_press_time)/1000000
             distance_since_start = direction * math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
             current_time = utime.ticks_us()
-            utime.sleep_ms(10)
+            # utime.sleep_ms(10)
             count += 1
             self.nums.append({
                 "time": etime,
-                "error": -error,
+                "error": error,
                 "distance_since_start": distance_since_start, 
                 "target_distance": target_distance,
                 "x": self.x,
@@ -233,7 +241,10 @@ class Vehicle:
                 "motor1_count": self.motor1.current_pos,
                 "motor2_count": self.motor2.current_pos,
                 "motor1_duty": self.motor1.duty,
-                "motor2_duty": self.motor2.duty
+                "motor2_duty": self.motor2.duty,
+                "distance_p": pid_controller.p,
+                "distance_i": pid_controller.i,
+                "distance_d": pid_controller.d
                 })
         
         print(f"ended at: {self.x, self.y}\nafter {count} loops")

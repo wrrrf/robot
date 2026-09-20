@@ -26,7 +26,7 @@ def main():
         ev.set_target(0, 300)
         ev.run_to_target(3.33)
         ev.set_target(0, 0)
-        ev.run_to_target(3.33)
+        ev.run_to_target(3.33, 0.25)
         ev.exit()
         # ev.set_speed(100)
         # ev.set_turn(1)

@@ -51,8 +51,6 @@ class Vehicle:
         self.target_turn_rate = 0 #in rad/s
         self.target_speed = 0 # in cm/s
 
-        self.run_allowance = 0.1
-
         self.nums = []
 
         self.button_press_time = 0
@@ -170,92 +168,105 @@ class Vehicle:
         # print(f"desired_angle: {desired_angle}")
         return -(target_heading - self.angle)
 
-    def run_to_target(self, time):
+    def run_to_target(self, time, run_allowance = 0):
 
-        target_vector = (self.target_x - self.x, self.target_y - self.y)
-        normal_vector = (math.cos(self.angle + math.pi/2), math.sin(self.angle + math.pi/2))
-        angle_diff = (target_vector[0] * normal_vector[0] + target_vector[1] * normal_vector[1])/(get_magnitude(target_vector[0], target_vector[1]) * get_magnitude(normal_vector[0], normal_vector[1]))
-        angle_diff = math.acos(angle_diff)
-        # print(angle_diff)
-        if (angle_diff < math.pi/2):
-            direction = 1
-        else:
-            direction = -1
-        # print(direction)
 
-        pid_controller = PID(4, 0.01, 0.006, 450, -450);
-        # stanley_controller = Stanley(3)
-        stanley_controller = Stanley(0)
-        heading_pid_controller = PID(3, 0.05, 0.04, math.pi, -math.pi)
-        distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
-        o_factor = 6 * distance / time ** 3
         start_time = utime.ticks_us()
         end_time = utime.ticks_add(start_time, int(time * 1000000.0))
         current_time = utime.ticks_us()
-        start_x = self.x
-        start_y = self.y
-        distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
-        max_speed = -1
-        count = 0
-        target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2
-        if (direction == -1):
-            target_heading_stanley = (target_heading_stanley - math.pi) % math.pi
-        while (utime.ticks_diff(utime.ticks_add(end_time, int(self.run_allowance * 1000000)), current_time) >= 0):
-            target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time, direction)
-            error = target_distance - distance_since_start
-            pid_controller.update_vals(error)
-            speed = pid_controller.get_value()
-            heading_error = self.get_heading_error(target_heading_stanley)
-            crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
-            target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error * direction, self.target_speed)
-            heading_pid_controller.update_vals(target_heading)
-            turn = heading_pid_controller.get_value()
-            self.set_speed(speed)
-            self.set_turn(turn)
-            self.motor1.update()
-            self.motor2.update()
-            etime = utime.ticks_diff(utime.ticks_us(), self.button_press_time)/1000000
-            distance_since_start = direction * math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
-            current_time = utime.ticks_us()
-            # utime.sleep_ms(10)
-            count += 1
-            self.nums.append({
-                "time": etime,
-                "error": error,
-                "distance_since_start": distance_since_start, 
-                "target_distance": target_distance,
-                "x": self.x,
-                "y": self.y,
-                "angle": self.angle,
-                "crosstrack_error": crosstrack_error,
-                "heading_error_stanley": heading_error,
-                "heading_error": target_heading - self.angle,
-                "target_heading": target_heading,
-                "steering_strength": turn,
-                "motor1_target_speed": self.motor1.target_speed,
-                "motor2_target_speed": self.motor2.target_speed,
-                "motor1_speed": self.motor1.speed,
-                "motor2_speed": self.motor2.speed,
-                "motor1_raw": self.motor1.raw_speed,
-                "motor2_raw": self.motor2.raw_speed,
-                "motor1_count": self.motor1.current_pos,
-                "motor2_count": self.motor2.current_pos,
-                "motor1_duty": self.motor1.duty,
-                "motor2_duty": self.motor2.duty,
-                "distance_p": pid_controller.p,
-                "distance_i": pid_controller.i,
-                "distance_d": pid_controller.d
-                })
-        
-        print(f"ended at: {self.x, self.y}\nafter {count} loops")
-        self.set_speed(0)
-        self.set_turn(0)
-        self.motor1.stop()
-        self.motor2.stop()
+
+
+        target_vector = (self.target_x - self.x, self.target_y - self.y)
+        normal_vector = (math.cos(self.angle + math.pi/2), math.sin(self.angle + math.pi/2))
+        if (get_magnitude(target_vector[0], target_vector[1])) == 0:
+            while (utime.ticks_diff(utime.ticks_add(end_time, int(run_allowance * 1000000)), current_time) >= 0):
+                self.motor1.brake()
+                self.motor2.brake()
+                current_time = utime.ticks_us()
+        else:
+            angle_diff = (target_vector[0] * normal_vector[0] + target_vector[1] * normal_vector[1])/(get_magnitude(target_vector[0], target_vector[1]) * get_magnitude(normal_vector[0], normal_vector[1]))
+            angle_diff = math.acos(angle_diff)
+            # print(angle_diff)
+            if (angle_diff < math.pi/2):
+                direction = 1
+            else:
+                direction = -1
+            # print(direction)
+
+            pid_controller = PID(4, 0.01, 0.006, 450, -450);
+            # stanley_controller = Stanley(3)
+            stanley_controller = Stanley(0)
+            heading_pid_controller = PID(3, 0.05, 0.04, math.pi, -math.pi)
+            distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
+            o_factor = 6 * distance / time ** 3
+            start_x = self.x
+            start_y = self.y
+            distance_since_start = math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
+            max_speed = -1
+            count = 0
+            target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2
+            if (direction == -1):
+                target_heading_stanley = (target_heading_stanley - math.pi) % math.pi
+            while (utime.ticks_diff(utime.ticks_add(end_time, int(run_allowance * 1000000)), current_time) >= 0):
+                target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time, direction)
+                error = target_distance - distance_since_start
+                pid_controller.update_vals(error)
+                speed = pid_controller.get_value()
+                heading_error = self.get_heading_error(target_heading_stanley)
+                crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
+                target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error * direction, self.target_speed)
+                heading_pid_controller.update_vals(target_heading)
+                turn = heading_pid_controller.get_value()
+                self.set_speed(speed)
+                self.set_turn(turn)
+                self.motor1.update()
+                self.motor2.update()
+                etime = utime.ticks_diff(utime.ticks_us(), self.button_press_time)/1000000
+                distance_since_start = direction * math.sqrt( (self.x - start_x) ** 2 + (self.y - start_y) ** 2 )
+                current_time = utime.ticks_us()
+                # utime.sleep_ms(10)
+                count += 1
+                self.nums.append({
+                    "time": etime,
+                    "error": error,
+                    "distance_since_start": distance_since_start, 
+                    "target_distance": target_distance,
+                    "x": self.x,
+                    "y": self.y,
+                    "angle": self.angle,
+                    "crosstrack_error": crosstrack_error,
+                    "heading_error_stanley": heading_error,
+                    "heading_error": target_heading - self.angle,
+                    "target_heading": target_heading,
+                    "steering_strength": turn,
+                    "motor1_target_speed": self.motor1.target_speed,
+                    "motor2_target_speed": self.motor2.target_speed,
+                    "motor1_speed": self.motor1.speed,
+                    "motor2_speed": self.motor2.speed,
+                    "motor1_raw": self.motor1.raw_speed,
+                    "motor2_raw": self.motor2.raw_speed,
+                    "motor1_count": self.motor1.current_pos,
+                    "motor2_count": self.motor2.current_pos,
+                    "motor1_duty": self.motor1.duty,
+                    "motor2_duty": self.motor2.duty,
+                    "distance_p": pid_controller.p,
+                    "distance_i": pid_controller.i,
+                    "distance_d": pid_controller.d
+                    })
+            
+            print(f"ended at: {self.x, self.y}\nafter {count} loops")
+            self.set_speed(0)
+            self.set_turn(0)
+            self.motor1.brake()
+            self.motor2.brake()
 
     def exit(self):
         self.stop_tracking()
-        
+        self.set_speed(0)
+        self.set_turn(0)
+        utime.sleep_ms(1000)
+        self.motor1.stop()
+        self.motor2.stop()
         with open(f"log.txt", "w") as f:
             for val in self.nums:
                 for key in val:

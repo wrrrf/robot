@@ -66,5 +66,9 @@ class encoder_motor:
         self.motor_a.duty_u16(0)
         self.motor_b.duty_u16(0)
 
+    def brake(self):
+        self.motor_a.duty_u16(65535)
+        self.motor_b.duty_u16(65535)
+
     def set_speed(self, speed):
         self.target_speed = speed

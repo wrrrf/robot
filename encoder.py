@@ -21,8 +21,8 @@ class Encoder:
             self.start_offset_degrees = 0
             self.dir = direction
             self.dir_pin = Pin(dir_pin, Pin.OUT)
-            self.wheel_diameter = 3.25
-            self.cm_offset = 1
+            self.wheel_diameter = 3.662
+            self.cm_offset = 137.3/151.185 #actual/desired
             if self.dir == 1:
                 self.dir_pin.low()
             else:

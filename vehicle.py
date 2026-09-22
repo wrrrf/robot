@@ -26,8 +26,8 @@ class Vehicle:
         self.encoder1 = encoder1
         self.encoder2 = encoder2
 
-        self.distance_between_wheels = 15.5
-        self.distance_between_encoders = 20
+        self.distance_between_wheels = 19.085404
+        self.distance_between_encoders = 21.85
         self.wheel_diameter = 7.3025
 
         self.radians_per_cm = 2 * math.pi/(self.wheel_diameter * math.pi)
@@ -55,6 +55,11 @@ class Vehicle:
 
         self.button_press_time = 0
 
+        self.sight_adjustment = (18.3, 709) #crosstrack error, distance
+        self.sight_adjustment_angle = math.atan2(self.sight_adjustment[0], self.sight_adjustment[1])
+        self.sight_adjustment_encoder_diff = -(self.distance_between_encoders * self.sight_adjustment_angle)/2
+        print(self.sight_adjustment_encoder_diff)
+
     def wait_for_button_press(self):
         try:
             button_pressed = False
@@ -76,6 +81,7 @@ class Vehicle:
     def stop_tracking(self):
         self.tracking = False
 
+    @micropython.native
     def __track_position(self):
         print("tracking started!")
 
@@ -91,8 +97,8 @@ class Vehicle:
 
         while self.tracking:
 
-            self.encoder1.update_pos()
             self.encoder2.update_pos()
+            self.encoder1.update_pos()
             e1 = self.encoder1.get_cm_since_start()
             e2 = self.encoder2.get_cm_since_start()
             e1_distance_since_last_measurement = e1-e1_counter
@@ -100,7 +106,7 @@ class Vehicle:
             e1_counter = e1
             e2_counter = e2
 
-            angle_new = (e1-e2)/ self.distance_between_encoders * float(1)
+            angle_new = ((e1 + self.sight_adjustment_encoder_diff)-(e2 - self.sight_adjustment_encoder_diff))/ self.distance_between_encoders * float(1)
             angle_to_use = (angle + angle_new) / 2
             angle = angle_new
 
@@ -123,6 +129,7 @@ class Vehicle:
                 self.angle = -(math.pi - ang % (math.pi))
             else:
                 self.angle = ang
+            # self.angle += self.sight_adjustment_angle
 
     def set_speed(self, speed): #in cm/s
         # print(f"speed: {speed}")
@@ -194,8 +201,8 @@ class Vehicle:
             # print(direction)
 
             pid_controller = PID(4, 0.01, 0.006, 450, -450);
-            # stanley_controller = Stanley(3)
-            stanley_controller = Stanley(0)
+            stanley_controller = Stanley(1)
+            # stanley_controller = Stanley(0)
             heading_pid_controller = PID(3, 0.05, 0.04, math.pi, -math.pi)
             distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
             o_factor = 6 * distance / time ** 3
@@ -259,6 +266,9 @@ class Vehicle:
             self.set_turn(0)
             self.motor1.brake()
             self.motor2.brake()
+
+    def start_run(self):
+        self.start_tracking()
 
     def exit(self):
         self.stop_tracking()

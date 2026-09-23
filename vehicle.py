@@ -200,10 +200,10 @@ class Vehicle:
                 direction = -1
             # print(direction)
 
-            pid_controller = PID(4, 0.01, 0.006, 450, -450);
-            stanley_controller = Stanley(1)
+            pid_controller = PID(4, 0.01, 0.006, 300, -300);
+            stanley_controller = Stanley(0)
             # stanley_controller = Stanley(0)
-            heading_pid_controller = PID(3, 0.05, 0.04, math.pi, -math.pi)
+            heading_pid_controller = PID(2.25, 0.005, 0.00075, math.pi, -math.pi)
             distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
             o_factor = 6 * distance / time ** 3
             start_x = self.x
@@ -222,7 +222,8 @@ class Vehicle:
                 heading_error = self.get_heading_error(target_heading_stanley)
                 crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
                 target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error * direction, self.target_speed)
-                heading_pid_controller.update_vals(target_heading)
+                heading_error_pid = target_heading - self.angle
+                heading_pid_controller.update_vals(heading_error_pid)
                 turn = heading_pid_controller.get_value()
                 self.set_speed(speed)
                 self.set_turn(turn)

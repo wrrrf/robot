@@ -51,14 +51,13 @@ class Vehicle:
         self.target_turn_rate = 0 #in rad/s
         self.target_speed = 0 # in cm/s
 
-        self.nums = []
+        self.nums = []  
 
         self.button_press_time = 0
 
         self.sight_adjustment = (18.3, 709) #crosstrack error, distance
-        self.sight_adjustment_angle = math.atan2(self.sight_adjustment[0], self.sight_adjustment[1])
+        self.sight_adjustment_angle = 0 # -arctan(crosstrack, distance)
         self.sight_adjustment_encoder_diff = -(self.distance_between_encoders * self.sight_adjustment_angle)/2
-        print(self.sight_adjustment_encoder_diff)
 
     def wait_for_button_press(self):
         try:
@@ -201,9 +200,9 @@ class Vehicle:
             # print(direction)
 
             pid_controller = PID(4, 0.01, 0.006, 300, -300);
-            stanley_controller = Stanley(0)
+            stanley_controller = Stanley(0.5)
             # stanley_controller = Stanley(0)
-            heading_pid_controller = PID(2.25, 0.005, 0.00075, math.pi, -math.pi)
+            heading_pid_controller = PID(1.5, 0.002, 0.0, math.pi, -math.pi)
             distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
             o_factor = 6 * distance / time ** 3
             start_x = self.x

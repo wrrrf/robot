@@ -48,9 +48,9 @@ def main():
 
         ev.start_run()
 
-        ev.set_target(0, 200)
+        ev.set_target(0, 1200)
 
-        ev.run_to_target(2.5, 0.25)
+        ev.run_to_target(6.667, 0.25)
 
         # ev.set_target(0, 0)
 

@@ -28,7 +28,8 @@ with open("log.txt") as f:
                     data[key] = [float(value)]
                 
 
-plots = [ax.plot(data["x"], data["y"], label = "position")[0]]
+# plots = [ax.plot(data["x"], data["y"], label = "position")[0]]
+plots = []
 labels = []
 
 for key in data:

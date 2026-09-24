@@ -56,7 +56,7 @@ class Vehicle:
         self.button_press_time = 0
 
         self.sight_adjustment = (18.3, 709) #crosstrack error, distance
-        self.sight_adjustment_angle = 0 # -arctan(crosstrack, distance)
+        self.sight_adjustment_angle = 0.0187478031977 # -arctan(crosstrack, distance) (negative crosstrack is left)
         self.sight_adjustment_encoder_diff = -(self.distance_between_encoders * self.sight_adjustment_angle)/2
 
     def wait_for_button_press(self):
@@ -160,14 +160,30 @@ class Vehicle:
             time = max_time
         return (-(1/3) * o_factor * time ** 3 + (1/2) * o_factor * max_time * time ** 2) * direction
 
+    # def get_crosstrack_error(self, x1, y1, x2, y2, posx, posy, distance_since_start):
+    #     if (abs(x1 - x2) < 5 ):
+    #         # print(f"crosstrack: {x1 - posx}")
+    #         return x1 - posx
+    #     slope = (y1 - y2)/(x1 - x2)
+    #     error = (slope*posx - posy + (-slope * x1 + y1))/math.sqrt(slope ** 2 + 1)
+    #     # print(f"crosstrack: {error}")
+    #     return error
+
     def get_crosstrack_error(self, x1, y1, x2, y2, posx, posy, distance_since_start):
-        if (x1 - x2 == 0):
-            # print(f"crosstrack: {x1 - posx}")
-            return x1 - posx
-        slope = (y1 - y2)/(x1 - x2)
-        error = (slope*posx - posy + (-slope * x1 + y1))/math.sqrt(slope ** 2 + 1)
-        # print(f"crosstrack: {error}")
-        return error
+        dx = x2 - x1
+        dy = y2 - y1
+        
+        rx = posx - x1
+        ry = posy - y1
+        
+        # Calculate path length using math.sqrt instead of math.hypot
+        path_length = math.sqrt(dx**2 + dy**2)
+        
+        if path_length == 0:
+            return math.sqrt(rx**2 + ry**2)
+            
+        # 2D Cross Product / Path Length
+        return (dx * ry - dy * rx) / path_length
 
     def get_heading_error(self, target_heading):
         # print(f"x1, y1, x2, y2: {x1, y1, x2, y2}")
@@ -200,9 +216,9 @@ class Vehicle:
             # print(direction)
 
             pid_controller = PID(4, 0.01, 0.006, 300, -300);
-            stanley_controller = Stanley(0.5)
+            stanley_controller = Stanley(0.75)
             # stanley_controller = Stanley(0)
-            heading_pid_controller = PID(1.5, 0.002, 0.0, math.pi, -math.pi)
+            heading_pid_controller = PID(2, 0.002, 0.0, math.pi, -math.pi)
             distance = math.sqrt((self.target_x - self.x) ** 2 + (self.target_y - self.y) ** 2)
             o_factor = 6 * distance / time ** 3
             start_x = self.x
@@ -212,7 +228,7 @@ class Vehicle:
             count = 0
             target_heading_stanley = math.atan2((-start_y + self.target_y), (-start_x + self.target_x)) - math.pi / 2
             if (direction == -1):
-                target_heading_stanley = (target_heading_stanley - math.pi) % math.pi
+                target_heading_stanley = (target_heading_stanley - math.pi) % (2*math.pi)
             while (utime.ticks_diff(utime.ticks_add(end_time, int(run_allowance * 1000000)), current_time) >= 0):
                 target_distance = self.get_desired_distance((current_time-start_time) / 1000000, distance, o_factor, time, direction)
                 error = target_distance - distance_since_start
@@ -220,7 +236,8 @@ class Vehicle:
                 speed = pid_controller.get_value()
                 heading_error = self.get_heading_error(target_heading_stanley)
                 crosstrack_error = self.get_crosstrack_error(start_x, start_y, self.target_x, self.target_y, self.x, self.y, distance_since_start)
-                target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error * direction, self.target_speed)
+                # target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error * direction, self.target_speed)
+                target_heading = stanley_controller.get_value(-heading_error, -crosstrack_error, self.target_speed)
                 heading_error_pid = target_heading - self.angle
                 heading_pid_controller.update_vals(heading_error_pid)
                 turn = heading_pid_controller.get_value()
@@ -235,30 +252,32 @@ class Vehicle:
                 count += 1
                 self.nums.append({
                     "time": etime,
-                    "error": error,
-                    "distance_since_start": distance_since_start, 
-                    "target_distance": target_distance,
-                    "x": self.x,
-                    "y": self.y,
+                    # "error": error,
+                    # "distance_since_start": distance_since_start, 
+                    # "target_distance": target_distance,
+                    # "x": self.x,
+                    # "y": self.y,
                     "angle": self.angle,
                     "crosstrack_error": crosstrack_error,
                     "heading_error_stanley": heading_error,
                     "heading_error": target_heading - self.angle,
                     "target_heading": target_heading,
                     "steering_strength": turn,
-                    "motor1_target_speed": self.motor1.target_speed,
-                    "motor2_target_speed": self.motor2.target_speed,
-                    "motor1_speed": self.motor1.speed,
-                    "motor2_speed": self.motor2.speed,
-                    "motor1_raw": self.motor1.raw_speed,
-                    "motor2_raw": self.motor2.raw_speed,
-                    "motor1_count": self.motor1.current_pos,
-                    "motor2_count": self.motor2.current_pos,
-                    "motor1_duty": self.motor1.duty,
-                    "motor2_duty": self.motor2.duty,
-                    "distance_p": pid_controller.p,
-                    "distance_i": pid_controller.i,
-                    "distance_d": pid_controller.d
+                    "target_heading_stanley": target_heading_stanley,
+                    "direction": direction
+                    # "motor1_target_speed": self.motor1.target_speed,
+                    # "motor2_target_speed": self.motor2.target_speed,
+                    # "motor1_speed": self.motor1.speed,
+                    # "motor2_speed": self.motor2.speed,
+                    # "motor1_raw": self.motor1.raw_speed,
+                    # "motor2_raw": self.motor2.raw_speed,
+                    # "motor1_count": self.motor1.current_pos,
+                    # "motor2_count": self.motor2.current_pos,
+                    # "motor1_duty": self.motor1.duty,
+                    # "motor2_duty": self.motor2.duty,
+                    # "distance_p": pid_controller.p,
+                    # "distance_i": pid_controller.i,
+                    # "distance_d": pid_controller.d
                     })
             
             print(f"ended at: {self.x, self.y}\nafter {count} loops")

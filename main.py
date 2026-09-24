@@ -42,49 +42,37 @@ def main():
 
     button_status=ev.wait_for_button_press()
 
+    ev.start_run()
+
     if(button_status == 0):
 
         print("starting!")
 
-        ev.start_run()
+        ev.set_target(0, 400)
 
-        ev.set_target(0, 1200)
+        ev.run_to_target(3.48915, 0)
 
-        ev.run_to_target(6.667, 0.25)
+        ev.set_target(0, 800)
 
-        # ev.set_target(0, 0)
+        ev.run_to_target(3.48915, 0)
 
-        # ev.run_to_target(4.1, 0.25)
+        ev.set_target(0, 500)
 
-        # ev.set_target(0, 0)
+        ev.run_to_target(3.02169, 0.25)
 
-        # ev.run_to_target(3.33, 0.25)
+        # ev.set_target(0, 600)
+
+        # ev.run_to_target(3.6, 0.0)
+        
+        # ev.set_target(0, 1200)
+
+        # ev.run_to_target(6.6667, 0.25)
+
+        # ev.set_target(0, 800)
+
+        # ev.run_to_target(6, 0.25)
 
         ev.exit()
-
-        # ev.set_speed(100)
-
-        # ev.set_turn(1)
-
-        # ev.motor1.update()
-
-        # ev.motor2.update()
-
-        # for i in range(100):
-
-        #     ev.motor1.update()
-
-        #     ev.motor2.update()
-
-        #     utime.sleep_ms(20)
-
-        # ev.motor1.stop()
-
-        # ev.motor2.stop()
-
-        # ev.exit()
-
-    # machine.reset()
 
 
 
